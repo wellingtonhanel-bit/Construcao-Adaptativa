@@ -15,8 +15,16 @@ if [ ! -e "$ANDROID_AVD_HOME/VerticeTeste.ini" ]; then
  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/VerticeTeste.avd" > "$ANDROID_AVD_HOME/VerticeTeste.ini"
 fi
 test -f "$ANDROID_AVD_HOME/VerticeTeste.avd/config.ini"
+cat >> "$ANDROID_AVD_HOME/VerticeTeste.avd/config.ini" <<'END'
+hw.lcd.height=1024
+hw.lcd.width=512
+hw.lcd.density=200
+hw.ramSize=3072
+hw.camera.back=none
+hw.camera.front=none
+END
 emulator -list-avds
-emulator @VerticeTeste -gpu swiftshader -no-snapshot -no-window -no-audio -no-boot-anim -no-metrics -memory 3072 -cores 2 > /tmp/avd.log 2>&1 &
+emulator @VerticeTeste -gpu swiftshader -feature -Vulkan -no-snapshot -no-window -no-audio -no-boot-anim -no-metrics -memory 3072 -cores 2 > /tmp/avd.log 2>&1 &
 pid=$!
 trap 'tail -20 /tmp/avd.log; kill "$pid" 2>/dev/null || true' EXIT
 adb start-server
@@ -26,16 +34,18 @@ for i in $(seq 1 100); do
   if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then break; fi
   sleep 2
 done
-adb shell wm size 720x1520
-adb shell wm density 300
+adb shell wm size 512x1024
+adb shell wm density 200
 adb shell input keyevent 82
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put system screen_off_timeout 600000
 adb shell svc wifi disable
 adb shell svc data disable
 adb install Vertice.apk
 adb shell am start -W -n br.com.wellingtonhanel.vertice/.Vertice
 sleep 11
 # Fechar a orientação inicial de tela cheia no dispositivo descartável.
-adb shell input tap 957 379
+adb shell input tap 642 270
 sleep 3
 snap() {
  adb exec-out screencap -p > "$1.png"
@@ -52,13 +62,14 @@ assert im.width>im.height
 PY
 }
 snap AndroidMenu
-adb shell input tap 257 620
-sleep 10
+adb shell input tap 170 435
+sleep 9
 snap AndroidArena
 echo 'Verificação de toque e pausa'
-adb shell input tap 1217 545
-sleep 1
-adb shell input tap 1433 57
+adb shell input tap 848 385
+sleep 2
+snap AndroidDisparo
+adb shell input tap 964 43
 sleep 3
 snap AndroidPausa
 adb shell logcat -d -s AndroidRuntime:E chromium:E | tail -18
