@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#091729"><title>Vértice • Atol Aurora</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<canvas id="scene"></canvas>
+<section id="lobby" class="overlay">
+ <div class="meta"><svg viewBox="0 0 42 32"><path fill="#6cffe2" d="M0 1h10l11 17L32 1h10L21 32z"/><path fill="white" d="M15 1h12l-6 10z"/></svg> SOBREVIVÊNCIA　/　SOLO</div>
+ <button id="settings" class="gear" aria-label="Configurações"></button>
+ <div class="intro">
+  <h1>VÉRTICE</h1>
+  <div class="location">ATOL AURORA <i></i> 99 BOTS <i></i> OFFLINE</div>
+ </div>
+ <div id="selection">
+  <div class="hint">ESCOLHA SUA HABILIDADE</div>
+  <div id="roles"><button data-i="0">Bastião</button><button data-i="1">Vetor</button><button data-i="2">Pulso</button></div>
+  <div id="desc"></div>
+ </div>
+ <button id="play" class="primary">JOGAR <b>⟫</b></button>
+ <span class="foot">01　/　ANDROID</span>
+</section>
+<section id="hud" hidden>
+ <canvas id="mini" width="256" height="256"></canvas>
+ <div id="zone"></div><div id="heading"></div>
+ <div id="count"><strong id="alive"></strong> VIVOS　<span id="kills"></span> ABATES</div>
+ <button id="pause" class="gear" aria-label="Pausar">Ⅱ</button>
+ <div id="warn"></div><div id="toast"></div>
+ <div id="cross"></div><div id="marker"></div><div id="arc"></div><div id="hurt"></div>
+ <div id="stick"><div id="thumb"></div></div>
+ <div id="life"><div id="values"></div><div class="bar"><div id="shield"></div></div><div class="bar"><div id="hp"></div></div></div>
+ <div id="ground">
+  <button id="gun" data-act="swap"><span id="weapon"></span><span id="ammo"></span></button>
+  <button id="fire" data-act="fire" class="round" aria-label="Atirar"></button>
+  <button id="jump" data-act="jump" class="round" aria-label="Pular e impulsionar"></button>
+  <button id="scope" data-act="scope" class="round" aria-label="Mira"></button>
+  <button id="reload" data-act="reload" class="round" aria-label="Recarregar"></button>
+  <button id="skill" data-act="skill" class="round" aria-label="Habilidade"></button>
+ </div>
+ <div id="flight"><div id="alt"></div><button id="fast" class="round" data-act="fast">DESCER</button></div>
+</section>
+<section id="modal" class="overlay" hidden>
+ <div class="sheet">
+  <small>VÉRTICE　 /　 ATOL AURORA</small>
+  <h2 id="title"></h2>
+  <div id="options">
+   <button id="assist"></button><button id="sound"></button><button id="quality"></button><button id="sensitivity"></button>
+   <button id="difficulty"></button>
+   <p>Arraste à direita para olhar e use o controle esquerdo para se mover. Segure o disparo e arraste para mirar. Toque na arma para trocar. Pule de novo no ar para usar o propulsor.</p>
+  </div>
+  <p id="summary"></p>
+  <div id="actions"><button id="resume" class="primary">CONTINUAR</button><button id="back">VOLTAR AO MENU</button></div>
+ </div>
+</section>
+<div id="rotate">Gire a tela para jogar na horizontal.</div><div id="help" hidden></div>
+<script src="simulation.js"></script><script src="arena.js"></script><script src="play.js"></script></body></html>
