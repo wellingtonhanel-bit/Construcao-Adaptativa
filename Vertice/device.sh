@@ -20,6 +20,7 @@ emulator @VerticeTeste -gpu swiftshader -no-snapshot -no-window -no-audio -no-bo
 pid=$!
 trap 'tail -20 /tmp/avd.log; kill "$pid" 2>/dev/null || true' EXIT
 adb start-server
+set -x
 for i in $(seq 1 100); do
   if ! kill -0 "$pid"; then exit 1; fi
   if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then break; fi
@@ -32,7 +33,10 @@ adb shell svc wifi disable
 adb shell svc data disable
 adb install Vertice.apk
 adb shell am start -W -n br.com.wellingtonhanel.vertice/.Vertice
-sleep 15
+sleep 11
+# Fechar a orientação inicial de tela cheia no dispositivo descartável.
+adb shell input tap 957 379
+sleep 3
 snap() {
  adb exec-out screencap -p > "$1.png"
  python3 - "$1" <<'PY'
@@ -49,16 +53,21 @@ PY
 }
 snap AndroidMenu
 adb shell input tap 257 620
-sleep 18
+sleep 10
 snap AndroidArena
-adb shell input swipe 210 528 210 421 450
-adb shell input tap 1250 546
-sleep 2
-adb shell pidof br.com.wellingtonhanel.vertice
+echo 'Verificação de toque e pausa'
+adb shell input tap 1217 545
+sleep 1
+adb shell input tap 1433 57
+sleep 3
+snap AndroidPausa
 adb shell logcat -d -s AndroidRuntime:E chromium:E | tail -18
+adb shell pidof br.com.wellingtonhanel.vertice
 python3 - <<'PY'
 from PIL import Image,ImageChops,ImageStat
 a=Image.open('AndroidMenu.png').convert('RGB')
 b=Image.open('AndroidArena.png').convert('RGB')
+c=Image.open('AndroidPausa.png').convert('RGB')
+assert sum(ImageStat.Stat(ImageChops.difference(b,c)).mean)>25,'A pausa não abriu'
 assert sum(ImageStat.Stat(ImageChops.difference(a,b)).mean)>40,'A tela não mudou após o toque'
 PY
