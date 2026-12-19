@@ -1,0 +1,44 @@
+name: Vértice • Android offline
+on:
+  push:
+    branches: [android/vertice-offline]
+    paths: ['Vertice/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preparar SDK
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          node --version
+      - name: Testar e gerar APK de desenvolvimento
+        working-directory: Vertice
+        run: |
+          node test.cjs
+          python3 build.py
+          sha256sum Vertice.apk
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vertice-Android
+          path: Vertice/Vertice.apk
+          if-no-files-found: error
+      - name: Verificar WebGL em Chromium
+        working-directory: Vertice
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.55.1
+          node preview.cjs
+      - name: Guardar imagens dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Testes-visuais
+          path: Vertice/*.png
+          if-no-files-found: warn
