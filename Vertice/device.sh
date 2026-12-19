@@ -62,11 +62,11 @@ assert im.width>im.height
 PY
 }
 snap AndroidMenu
-adb shell input tap 170 435
-sleep 9
+adb shell input tap 326 445
+sleep 11
 snap AndroidArena
 echo 'Verificação de toque e pausa'
-adb shell input tap 848 385
+adb shell input tap 862 387
 sleep 2
 snap AndroidDisparo
 adb shell input tap 964 43
