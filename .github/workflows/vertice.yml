@@ -41,8 +41,31 @@ jobs:
           node preview.cjs
       - name: Guardar imagens dos testes
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Testes-visuais
           path: Vertice/*.png
+          if-no-files-found: warn
+  android:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: Vertice-Android
+          path: Vertice
+      - name: Testar o APK sem rede no Android 13
+        working-directory: Vertice
+        run: |
+          python3 -m pip install --user Pillow
+          bash device.sh
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Android-13
+          path: Vertice/Android*.png
           if-no-files-found: warn
