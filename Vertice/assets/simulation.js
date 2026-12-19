@@ -88,8 +88,8 @@ function trace(g,x,y,z,dx,dy,dz,limit,pad=0){
  }
  return limit
 }
-function match(seed=48,count=99,skill=0,level=1){
- const rand=rng(seed),p=unit(0,0,143);
+function match(seed=48,count=99,skill=0,level=1,sector=0){
+ const rand=rng(seed),p=unit(0,-Math.round(sin(sector*PI/2))*143,Math.round(cos(sector*PI/2))*143);p.angle=sector*PI/2;
  const g={p,units:[p],time:0,rand,level,skill,objects:map.slice(),walls:[],frame:0,loot:[],effects:[],events:[],result:'',zone:zone(0),alive:count+1,assist:true,killer:-1,notify:'',until:0,incoming:0,hitSide:0,shake:0};
  p.y=24;p.air=true;p.pitch=.27;
  function spot(radius,space){
@@ -105,7 +105,7 @@ function match(seed=48,count=99,skill=0,level=1){
   u.angle=rand()*TAU;u.gun=i%4===0?2:0;u.ready=6+rand()*28;u.think=rand()*.6;u.mood=rand()*3;g.units.push(u)
  }
  for(let i=0;i<168;i++){const v=spot(218,1.5);g.loot.push({...v,kind:i%3})}
- for(const z of [106,74,47,29,4,-20])g.loot.push({x:0,z,kind:z===106?2:1});
+ for(const z of [106,74,47,29,4,-20])for(const s of [-1,1]){g.loot.push({x:0,z:z*s,kind:z===106?2:1});g.loot.push({x:z*s,z:0,kind:z===106?2:1})}
  return g
 }
 function say(g,msg){g.notify=msg;g.until=g.time+1.65}

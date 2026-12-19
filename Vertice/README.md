@@ -4,7 +4,7 @@ Experimento solo offline para Android. Uma pessoa enfrenta 99 bots locais na ilh
 
 ## Jogar
 
-Abra o APK de teste no Android 8 ou mais recente, em um dispositivo com WebView e WebGL. Escolha Bastião (parede temporária), Vetor (avanço) ou Pulso (reparo). Conduza o planador com o controle esquerdo e deslize à direita para olhar. Segure Descer para pousar cedo. O último sobrevivente vence.
+Abra o APK de teste no Android 8 ou mais recente, em um dispositivo com WebView e WebGL. Escolha Bastião (parede temporária), Vetor (avanço) ou Pulso (reparo). Alterne o ponto de partida no botão Pouso e toque no radar durante o jogo para consultar o mapa completo. Conduza o planador com o controle esquerdo e deslize à direita para olhar. Segure Descer para pousar cedo. O último sobrevivente vence.
 
 - Arraste no botão laranja para mirar enquanto dispara. Use a mira circular para ampliar e o botão de seta circular para recarregar. Toque no nome da arma para alternar entre o fuzil Arco, a escopeta Toró e a submetralhadora Faísca. As reservas são ilimitadas.
 - Pule duas vezes para acionar o propulsor. O botão à esquerda ativa a habilidade. O número nele indica o tempo até o próximo uso.

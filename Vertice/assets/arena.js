@@ -17,10 +17,11 @@ varying vec3 shade;
 void main(){
  vec3 v=position-eye;
  float z=dot(v,forward);
- gl_Position=vec4(dot(v,right)*focal/aspect,dot(v,up)*focal,1.00024*z-.16,z);
- world=position;shade=mix(color,vec3(.78,.9,.96),smoothstep(15.,300.,length(v))*.84);
+ gl_Position=vec4(dot(v,right)*focal/aspect,dot(v,up)*focal,1.00048*z-.32,z);
+ world=position;shade=color;
 }`);
-shader(gl.FRAGMENT_SHADER,`precision mediump float;
+shader(gl.FRAGMENT_SHADER,`precision highp float;
+uniform vec3 eye;
 varying vec3 shade,world;
 float noise(vec2 p){
  vec3 n=fract(floor(p).xyx*vec3(.1031,.1030,.0973));
@@ -28,9 +29,20 @@ float noise(vec2 p){
 }
 void main(){
  vec3 c=shade;
- if(abs(world.y)<.002){
-  c+=.068*(noise(world.xz*.66)-.5)+.04*(noise(world.xz*5.)-.5);
+ float d=length(world-eye);
+ if(abs(world.y-.003)<.0009){
+  vec2 p=world.xz;
+  c+=.062*(noise(p*1.65)-.5)+.042*(noise(p*9.)-.5)+.025*sin(p.x*.42+p.y*.57);
+  float line=min(min(abs(p.x),abs(p.y)),min(abs(p.x+p.y),abs(p.x-p.y))*.7071);
+  if(line<3.58&&length(p)<208.){
+   c=vec3(.41,.49,.54)+.048*(noise(p*12.)-.5);
+   if(abs(line-3.22)<.069)c=vec3(.96,.93,.82);
+   if(line<.085&&mod(length(p),6.)<2.8)c=vec3(.96,.72,.28);
+  }
+  if(length(p)<16.)c=mix(c,vec3(.55,.61,.64),.76);
  }
+ if(world.y>48. && d>210.)c+=.085*clamp((world.y-48.)/40.,0.,1.);
+ c=mix(c,vec3(.78,.90,.96),smoothstep(12.,342.,d)*.79);
  gl_FragColor=vec4(c,1.);
 }`);
 gl.linkProgram(program);
@@ -131,19 +143,15 @@ function terrain(){
   const h=18+rand()**2*89;
   cone(x,-3,z,32+rand()*31,h,0x456689,7);
   if(h>61)cone(x,h*.69-3,z,13,h*.32,0xe8f5ff,7);
-  if(i%3===0)box(x,65+rand()*55,z,40+rand()*65,3+rand()*5,55,0xfaffff,a)
+  if(i%4===0){
+   const sky=61+rand()*51;
+   for(let n=0;n<6;n++){
+    const X=x+n*10,sz=8+rand()*19;
+    cone(X,sky,z,sz,sz*.54,0xffffff,8);cone(X,sky,z,sz,-sz*.18,0xb7e2ee,8)
+   }
+  }
  }
- cone(0,0,0,239,0,0xd6be89,128);cone(0,.003,0,233,0,0x8dc47a,120);
- for(let i=0;i<850;i++){
-  const a=rand()*TAU,r=rand()*225,x=cos(a)*r,z=sin(a)*r;
-  cone(x,.006,z,1+rand()*10,0,i%2?0x7abd74:0xa0ca74,7)
- }
- for(let i=0;i<4;i++){
-  let a=i*PI/4;
-  box(0,.009,0,7,.014,412,0x879ca5,a);
-  for(const s of [-1,1])box(cos(a)*3.2*s,.019,sin(a)*3.2*s,.12,.005,410,0xdde3dc,a);
-  for(let j=-32;j<=32;j++)box(-sin(a)*j*6,.021,cos(a)*j*6,.115,.008,2.8,0xffca52,a)
- }
+ band(232.5,-.01,7,0xd6be89);cone(0,.003,0,233,0,0x8dc47a,120);
  for(let i=0;i<10500;i++){
   const a=rand()*TAU,r=rand()*231,x=cos(a)*r,z=sin(a)*r;
   if(abs(sin(4*a))*r<16)continue;
@@ -163,76 +171,104 @@ function terrain(){
  }
  band(232,.05,.85,0xf6e187)
 }
+// Superfícies de revolução com perfil variável, em coordenadas do personagem.
 function pilot(u,detail,home=false){
- const isBot=u.id!==0,sa=sin(u.angle),ca=cos(u.angle),swing=u.y>0 ? .45:sin(u.step)*u.pace;
- const navy=0x192840,metal=0x36536a,white=u.pain?0xff7059:0xeef3ec;
- const trim=isBot?[0xf76146,0xffaf30,0xad79fa,0xf0325d][u.id%4]:[0x14cebb,0xff942d,0xb98aff][home?role:game.skill];
- const glow=isBot?0xffdc58:0x62ffef;
+ const isBot=u.id!==0,sa=sin(u.angle),ca=cos(u.angle);
+ const navy=0x19263c,armor=0x384961,metal=0x62758a,white=u.pain?0xff8275:0xf1ede2;
+ const trim=isBot?[0xf74639,0xf89535,0x9853fc,0xf23f70][u.id%4]:[0x04bfae,0xeb6932,0x945afa][home?role:game.skill];
+ const glow=isBot?0xffd675:0x79fff2,scarf=isBot?trim:0xff733a;
  const point=(x,y,z)=>[u.x+x*ca-z*sa,u.y+y,u.z+x*sa+z*ca];
  function part(x,y,z,w,h,d,c,t=0){box(...point(x,y,z),w,h,d,c,u.angle,t)}
- function joint(a,b,r,c,n=5){rod(point(...a),point(...b),r,c,n)}
- const shadowH=u.y<.06?u.y+.049:.049;
- cone(u.x,shadowH,u.z,.52,0,0x506578,10);
+ function joint(a,b,r,c,n=6){rod(point(...a),point(...b),r,c,n)}
+ const high=home||!isBot;
+ function shell(rings,color,n=high?12:6){
+  let top;
+  for(let i=0;i<rings.length;i++){
+   let [x,y,z,w,d,c]=rings[i],row=[];
+   for(let j=0;j<n;j++){
+    const a=j*TAU/n;row.push(point(x+sin(a)*w,y,z-cos(a)*d))
+   }
+   if(i)for(let j=0;j<n;j++){
+    const k=(j+1)%n,a=(j+.5)*TAU/n;
+    const f=.86+.17*cos(a-.73)+.1*sin(a*3+.6)+(rings[i-1][3]>w ? .12:0);
+    quad(top[j],top[k],row[k],row[j],c??color,f)
+   }
+   top=row
+  }
+ }
+ function oval(x,y,z,w,h,d,c,n){
+  shell([[x,y-h,z,0,0],[x,y-h*.62,z,w*.8,d*.83],[x,y,z,w,d],[x,y+h*.69,z,w*.8,d*.78],[x,y+h,z,0,0]],c,n)
+ }
+ const breath=home?sin(performance.now()*.0028)*.008:0;
+ const swing=u.y>0 ? .45:sin(u.step)*u.pace,run=abs(swing);
+ const sway=sin(u.step)*.034*u.pace,cy=breath-.035*run;
+ const shadowH=u.y<.06?u.y+.071:.071;
+ cone(u.x,shadowH,u.z,.43,0,0x516275,12);
  if(!detail){
-  part(0,.51,0,.39,1,.28,navy);part(0,1.26,0,.64,.68,.42,trim);part(0,1.76,0,.38,.37,.39,white);
-  part(.23,1.27,-.46,.22,.18,.72,navy);return
+  for(const s of [-1,1])joint([.13*s,.02,-s*.22*swing],[s*.076,.95,0],.102,navy,4);
+  shell([[0,.84,0,.19,.15],[0,1.12,0,.19,.14],[0,1.39,0,.33,.16,trim],[0,1.55,0,.16,.12,trim]],navy);
+  oval(0,1.71,0,.155,.192,.16,white,5);part(.2,1.33,-.46,.11,.11,.63,navy);return
  }
- const breath=home?sin(performance.now()*.002)*.014:0;
  for(const s of [-1,1]){
-  const k=swing*s,X=s*.154;
-  const knee=[X,.51+.12*abs(k),-.24*k-.04],foot=[X,.16+.19*max(0,k),-.41*k+.05];
-  joint([X*.78,.99,0],knee,.134,navy,7);
-  joint(knee,foot,.103,metal,7);
-  part(...knee,.224,.18,.244,white,-k*.37);
-  part(X,foot[1]-.048,foot[2]-.049,.236,.18,.346,navy);
-  part(X,foot[1]+.07,foot[2],.21,.08,.23,trim);
-  part(s*.258,.9,0,.11,.25,.25,metal);
+  const k=swing*s,X=.14*s,footX=home?s*.216:X,slope=home ? .123*s:0;
+  const ky=.505+.097*abs(k),kz=-.235*k-.09+slope,fy=.122+.19*max(0,-k),fz=-.395*k+.042+slope;
+  shell([[X,ky,kz,.082,.094],[X*1.06,ky+.115,kz*.74,.112,.115],[X,.775+cy,kz*.43,.127,.133,armor],[X*.8,.93+cy,0,.118,.121,navy],[X*.8,1.01+cy,0,.068,.082]],navy,8);
+  shell([[footX,fy,fz,.081,.083],[footX,fy+.079,fz,.084,.102,metal],[X,ky-.087,kz*.65+fz*.35,.105,.116,armor],[X,ky,kz,.085,.093]],navy,8);
+  oval(X,ky,kz-.059,.093,.118,.09,white,7);
+  part(X,ky-.015,kz-.143,.103,.035,.028,trim);
+  shell([[footX,fy-.117,fz-.05,.097,.166],[footX,fy-.063,fz-.05,.1,.17],[footX,fy+.035,fz,.088,.111,armor],[footX,fy+.105,fz,.079,.09,trim]],navy,8);
+  part(s*.243,.801+cy,.012,.079,.177,.131,navy);
+  part(s*.25,.843+cy,.012,.081,.039,.135,metal)
  }
- part(0,.942,0,.45,.22,.33,navy);
- part(0,1.144,0,.445,.34,.32,metal);
- part(0,1.335+breath,0,.573,.39,.393,navy);
- part(0,1.377+breath,-.132,.52,.23,.19,white,-.18);
- part(0,1.342+breath,-.241,.217,.068,.044,trim);
- part(0,1.224,.21,.45,.51,.21,metal);
- part(0,1.335,.325,.27,.214,.046,navy);
- for(const s of [-1,1]){
-  part(s*.092,1.338,.355,.038,.11,.02,glow);
-  part(s*.21,1.24,.25,.108,.46,.17,trim);
-  part(s*.21,1.027,.25,.09,.065,.13,glow);
+ shell([[0,.845+cy,0,.18,.124],[0,.948+cy,0,.237,.153],[0,1.008+cy,0,.21,.139,metal],[sway,1.075+cy,0,.178,.132],[sway,1.24+cy,-.018,.198,.149,armor],[sway,1.38+cy,-.026,.264,.16,white],[sway,1.454+cy,-.033,.25,.145,white],[sway,1.49+cy,-.025,.145,.122]],navy);
+ part(0,.99+cy,-.152,.112,.061,.04,trim);
+ for(let s of [-1,1]){
+  joint([.08*s+sway,1.209+cy,-.144],[s*.199+sway,1.448+cy,-.134],.021,metal);
+  part(.174*s,.977+cy,.113,.087,.098,.101,navy)
  }
- part(0,1.544+breath,0,.414,.141,.435,trim,.07);
- const head=1.758+breath;
- part(0,head,0,.39,.372,.38,navy);
- part(0,head+.121,0,.421,.165,.423,white,-.095);
- part(0,head+.116,-.214,.27,.041,.085,trim);
- part(0,head+.014,-.195,.384,.101,.07,0x123551);
- part(0,head+.011,-.236,.31,.038,.013,glow);
- part(0,head-.097,-.171,.193,.11,.107,metal,.2);
+ const head=1.711+cy,off=-.053-.035*run;
+ shell([[sway,head-.184,off,.09,.092],[sway,head-.125,off-.018,.138,.157],[sway,head-.037,off,.164,.189,armor],[sway,head+.092,off,.166,.194,navy],[sway,head+.146,off+.02,.137,.16,white],[sway,head+.179,off+.02,.082,.101,white],[sway,head+.188,off+.012,0,0,white]],navy,high?16:8);
+ shell([[sway,head-.047,off-.065,.108,.131],[sway,head-.007,off-.046,.159,.164],[sway,head+.062,off-.04,.159,.173,0x175879],[sway,head+.077,off-.044,.154,.165,glow]],0x112543,high?16:8);
+ part(sway,head-.1,off-.169,.11,.068,.046,navy,-.3);
  for(const s of [-1,1]){
-  part(.191*s,head,-.024,.061,.197,.235,metal);
-  part(.209*s,head,-.012,.05,.104,.09,trim);
-  const shoulder=[s*.33,1.42+breath,0],elbow=[s*.376,1.174+breath,s===1 ? .04:-.17];
-  const hand=s===1?[.27,1.244+breath,-.377]:[.16,1.29+breath,-.671];
+  oval(s*.153+sway,head-.014,off+.026,.032,.084,.077,metal,8);
+  part(s*.178+sway,head-.01,off+.024,.025,.083,.043,trim);
+  joint([s*.062+sway,head+.177,off],[s*.057+sway,head+.106,off-.155],.014,trim);
+  joint([s*.165+sway,head+.042,off+.046],[s*.174+sway,head+.137,off+.117],.017,navy)
+ }
+ shell([[sway,1.43+cy,-.018,.197,.179],[sway,1.479+cy,-.026,.219,.195],[sway,1.537+cy,-.026,.216,.191,scarf],[sway,1.587+cy,-.021,.158,.159,scarf]],0xb73f32);
+ const wind=.047*sin(performance.now()*.005)+.047*swing;
+ quad(point(-.05,1.48+cy,.12),point(-.195,1.55+cy,.098),point(-.355+wind,1.37+cy,.382),point(-.256+wind,1.25+cy,.365),scarf);
+ tri(point(-.355+wind,1.37+cy,.382),point(-.256+wind,1.25+cy,.365),point(-.48+wind,1.14+cy+run*.13,.573),0xf74e2b);
+ part(sway,1.254+cy,.194,.315,.374,.161,navy);
+ part(sway,1.277+cy,.275,.183,.26,.071,armor);
+ for(const s of [-1,1]){
+  let X=s*.144+sway;
+  shell([[X,1.033+cy,.224,.066,.065],[X,1.13+cy,.22,.078,.078],[X,1.16+cy,.22,.08,.077,glow],[X,1.36+cy,.22,.086,.084,trim],[X,1.431+cy,.22,.068,.064,white],[X,1.45+cy,.22,.01,.015,metal]],metal,7);
+  if(u.jet>4.44)cone(...point(X,1.055+cy,.22),.061,-.25,glow,7);
+  const shoulder=[s*.275+sway,1.395+cy,-.013],elbow=[s*.346+sway,1.165+cy,s===1 ? .041:-.18],hand=s===1?[.233,1.22+cy,-.347]:[.143,1.287+cy,-.595];
   if(u.air){elbow[0]*=1.63;elbow[1]=1.48;hand[0]=s*.79;hand[1]=1.55;hand[2]=-.18}
-  joint(shoulder,elbow,.109,navy);joint(elbow,hand,.103,white);
-  part(...shoulder,.217,.19,.31,s===1?trim:white,.1);
-  part(...hand,.147,.17,.17,navy)
+  joint(shoulder,elbow,.085,navy,7);joint(elbow,hand,.071,white,7);
+  oval(...shoulder,.123,.117,.144,s===1?trim:white,8);
+  oval(...elbow,.087,.088,.086,metal,7);oval(...hand,.074,.084,.09,navy,7)
  }
+ part(sway,1.266+cy,.316,.037,.161,.02,glow);
  if(u.air){
   for(let s of [-1,1]){
    const A=point(s*.1,1.9,-.67),B=point(s*3.53,1.61,.89),C=point(s*.11,1.57,1.19),D=point(s*2.43,1.46,1.17);
-   tri(A,B,C,navy);tri(B,C,D,trim);joint([s*.19,1.21,.32],[s*1.29,1.8,.04],.039,white);
+   const J=point(s*2.4,1.63,.43),K=point(s*1.98,1.52,1.17);
+   tri(A,B,C,navy);tri(B,C,D,trim);rod(A,C,.035,0xf3eedd);rod(J,K,.05,glow);rod(B,D,.051,trim);joint([s*.19,1.21,.32],[s*1.29,1.8,.04],.039,white);
    rod(A,B,.095,trim);rod(C,D,.042,glow)
   }
   return
  }
  const gunZ=u.flash>0 ? .06:0;
- part(.25,1.383+breath,-.505+gunZ,.166,.192,.686,navy);
- part(.25,1.394+breath,-.635+gunZ,.18,.126,.32,trim);
- part(.25,1.383+breath,-.91+gunZ,.081,.085,u.gun===1 ? .21:.336,metal);
- part(.25,1.5+breath,-.4,.084,.104,.142,metal);
- part(.25,1.228+breath,-.52,.129,.24,.133,navy,-.22);
- if(u.flash>0)part(.25,1.385,-1.11,.149,.156,.238,0xffcf55)
+ part(.25,1.336+cy,-.505+gunZ,.166,.192,.686,navy);
+ part(.25,1.347+cy,-.635+gunZ,.18,.126,.32,trim);
+ part(.25,1.336+cy,-.91+gunZ,.081,.085,u.gun===1 ? .21:.336,metal);
+ part(.25,1.471+cy,-.4,.084,.104,.142,metal);
+ part(.25,1.209+cy,-.52,.129,.24,.133,navy,-.22);
+ if(u.flash>0)part(.25,1.34+cy,-1.11,.149,.156,.238,0xffcf55)
 }
 
 function upload(buf,usage){
@@ -250,7 +286,7 @@ function render(ms){
   canvas.width=Math.round(innerWidth*scale);canvas.height=Math.round(innerHeight*scale);gl.viewport(0,0,canvas.width,canvas.height)
  }
  const home=mode==='lobby',ratio=canvas.width/canvas.height;
- const v=home?{x:0,y:1.12,z:84,yaw:0,pitch:-.045,fov:2.05}:camera(game);
+ const v=home?{x:0,y:1.035,z:84,yaw:0,pitch:-.045,fov:2.05}:camera(game);
  const sy=sin(v.yaw),cy=cos(v.yaw),cp=cos(v.pitch),sp=sin(v.pitch);
  canvas.style.backgroundPosition='center '+Math.round(50-v.pitch*60)+'%';
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -258,7 +294,7 @@ function render(ms){
  gl.uniform3f(loc[2],cy,0,sy);gl.uniform3f(loc[3],sy*sp,cp,-cy*sp);
  gl.uniform1f(loc[4],ratio);gl.uniform1f(loc[5],v.fov);draw(scenery,fixed);
  if(home){
-  const hero=unit(0,.239*ratio*2.5,81.5);hero.angle=PI+.48+.16*sin(ms*.00065);
+  const hero=unit(0,.239*ratio*2.5,81.5);hero.angle=PI-.66+.16*sin(ms*.00065);
   pilot(hero,true,true)
  }else{
   const inView=(a,d,pad=3)=>{
@@ -270,7 +306,7 @@ function render(ms){
    if(!u.hp)continue;
    if(u.id&&!inView(u,120,8))continue;
    if(!u.id&&v.arm<1.08)continue;
-   pilot(u,!u.id||dist(u,p)<(quality?37:24))
+   pilot(u,!u.id||dist(u,p)<(quality?26:15))
   }
   for(const b of g.walls)structure(b);
   for(const b of g.loot)if(inView(b,67)){

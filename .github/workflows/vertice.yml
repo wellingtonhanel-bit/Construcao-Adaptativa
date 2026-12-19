@@ -27,6 +27,11 @@ jobs:
           node test.cjs
           python3 build.py
           sha256sum Vertice.apk
+      - name: Exportar o APK público para a entrega direta no repositório
+        if: contains(github.event.head_commit.message, '[apk]')
+        working-directory: Vertice
+        run: |
+          echo "VERTICE_APK_$(base64 -w0 Vertice.apk)_FIM_APK"
       - name: Guardar APK
         uses: actions/upload-artifact@v5
         with:

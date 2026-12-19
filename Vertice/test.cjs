@@ -9,6 +9,11 @@ function run(){
   const b=g.units[1];b.x=0;b.z=-8;b.hp=100;b.shield=0;
   return g
  }
+ for(let i=0;i<4;i++){
+  const sector=match(182,99,0,1,i);
+  for(let k=0;k<275;k++)tick(sector,{},1/60);
+  ok(!sector.p.air&&abs(hypot(sector.p.x,sector.p.z)-107.5)<.4,'pouso '+i)
+ }
  let g=match(179);
  ok(g.units.length===100&&g.alive===100,'participantes');
  ok(g.units.every(u=>!blocked(g,u.x,u.z)),'pontos iniciais');
