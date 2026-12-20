@@ -1,0 +1,55 @@
+name: Leitor local de pacotes Android
+on:
+  push:
+    branches: [android/vertice-offline]
+    paths: ['Leitor/**', '.github/workflows/leitor.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Gerar exemplos sintéticos no diretório temporário
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/leitor-teste"
+          cd "$RUNNER_TEMP/leitor-teste"
+          cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.exemplo.teste" android:versionCode="247" android:versionName="2.4.7">
+           <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+           <uses-permission android:name="android.permission.INTERNET"/>
+           <application android:label="Teste"/>
+          </manifest>
+          XML
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" link -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest AndroidManifest.xml -o demo.apk
+          python3 - <<'PY'
+          import json,zipfile
+          from pathlib import Path
+          from zipfile import ZipFile,ZIP_STORED,ZIP_DEFLATED
+          meta={'package_name':'org.exemplo.teste','version_name':'2.4.7','version_code':'247','name':'Teste local','expansions':[{'file':'dados.obb'}]}
+          with ZipFile('demo.apk','a') as apk:
+              apk.writestr('lib/arm64-v8a/libunity.so','dummy')
+              apk.writestr('assets/bin/Data/globalgamemanagers',b'2021.3.12f1',compress_type=ZIP_DEFLATED)
+          Path('corrompido.xapk').write_bytes(b'arquivo-invalido')
+          for test in ('demo','incompleto','maior'):
+              with ZipFile('dados.obb','w') as obb:
+                  obb.writestr('assets/arena.unity3d',b'UnityFS\0nao-exportar-conteudo')
+                  if test=='maior':
+                      with obb.open('bloco.bin','w') as block:
+                          for i in range(400):
+                              block.write(bytes(1048576))
+              with ZipFile(test+'.xapk','w') as outer:
+                  outer.writestr('manifest.json',json.dumps(meta),compress_type=ZIP_DEFLATED)
+                  outer.write('demo.apk',compress_type=ZIP_DEFLATED)
+                  if test!='incompleto':
+                      outer.write('dados.obb',compress_type=ZIP_STORED if test=='maior' else ZIP_DEFLATED)
+          PY
+      - name: Validar o leitor com Chromium
+        working-directory: Leitor
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.55.1
+          node teste.cjs

@@ -1,0 +1,339 @@
+<!doctype html><html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; img-src data:; worker-src 'none'">
+<title>Leitor local de XAPK</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;background:#09101a;color:#f4f7fa;font:16px/1.5 system-ui,sans-serif}
+body{margin:0;background:radial-gradient(90% 570px at 70% 0,#102c35,transparent);min-height:100vh}
+main{max-width:850px;padding:48px 24px 70px;margin:auto}
+small,.tag{font:700 12px/1.3 system-ui;letter-spacing:1.7px;color:#62ead2}
+header, .top, .cards{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:22px;border-bottom:1px solid #ffffff1c}
+.tag{background:#193335;color:#98f6df;padding:8px 12px;border-radius:8px;letter-spacing:.4px}
+h1{font-size:clamp(32px,5.6vw,52px);line-height:1.1;letter-spacing:-1.8px;margin:35px 0 15px}
+h2,h3{margin:0;overflow-wrap:anywhere;line-height:1.3}h2{font-size:29px;letter-spacing:-1px}h3{font-size:17px}
+p,dt,#pkg,footer{color:#b9c9d9}p{margin:9px 0 19px}p.lead{max-width:650px;font-size:17px}
+#pick{padding:30px 18px;display:grid;justify-items:center;gap:11px;cursor:pointer;border:1.5px dashed #529b96;background:#14282f9e;border-radius:17px;text-align:center}
+#pick:hover,#pick:focus-visible,#pick.drag{background:#1b4246;outline:2px solid #56decb}
+#pick.busy{opacity:.65;cursor:wait}#pick svg{width:47px;height:47px;color:#83f5d8}
+#pick span{font-size:14px;color:#bcd5d9}
+button,#pick strong{background:#80f6d7;color:#071c24;font-size:16px;border:0;border-radius:9px;font-weight:740;cursor:pointer;padding:13px 23px}
+button:disabled{opacity:.7}button:hover,#pick:hover strong{background:#aeffec}#phase{font-size:14px;color:#bbd6e6;overflow-wrap:anywhere;margin:11px 0 24px}
+progress{width:100%;height:9px;accent-color:#72ebce;display:block;margin-top:18px}
+#result{padding-top:24px;border-top:1px solid #ffffff22}
+.cards{align-items:stretch;margin:20px 0}
+.cards div{background:#152332;border:1px solid #203447;border-radius:12px;padding:13px 20px;min-width:80px;flex:1;font-size:13px;color:#b6c6da}
+b{display:block;color:#fcfdff;font-size:25px}#pkg{font-family:monospace;font-size:15px;overflow-wrap:anywhere}
+article{padding:22px;margin-bottom:15px;background:#121f2e;border-radius:14px;border:1px solid #223344}
+.row{display:grid;grid-template-columns:minmax(120px,35%) 1fr;gap:8px;font-size:14px;padding:8px 0;border-bottom:1px solid #223446}
+dd{margin:0;overflow-wrap:anywhere}dt{overflow-wrap:anywhere}details{margin:17px 0 3px}
+summary{cursor:pointer;color:#81efd7;font-weight:650}pre{font:13px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#ced8e6}
+h4{text-transform:uppercase;font-size:13px;letter-spacing:1px;margin-bottom:2px}
+#download{width:100%;margin:0 0 10px}#warnings{color:#ffe0ae;background:#392e1c;padding:15px;border-radius:9px;white-space:pre-line;overflow-wrap:anywhere}
+.extract{border:1px solid #3c5266;background:#122435;color:#c9e3ed;margin-top:13px;font-size:13px;overflow-wrap:anywhere}.extract:hover{background:#223746}
+footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top:24px}
+@media(max-width:520px){main{padding:23px 15px}article{padding:16px}.cards{gap:7px}.cards div{padding:10px}.row{grid-template-columns:1fr;gap:3px}}
+</style></head><body><main>
+<header><small>ARQUIVOS ANDROID</small><span class="tag">Leitura local</span></header>
+<h1>Leitor de XAPK</h1>
+<p class="lead">Confira a versão do jogo, os pacotes e os arquivos de dados. O leitor funciona no seu navegador, sem instalar o aplicativo.</p>
+<label id="pick" for="file" role="button" tabindex="0">
+<svg viewBox="0 0 48 48" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="M6 14L24 4l18 10v20L24 44 6 34zM6 14l18 10 18-10M24 24v20M15 9l18 10v8"/></svg>
+<strong>Escolher XAPK ou APK</strong><span>Ou arraste o arquivo para cá</span>
+</label><input id="file" type="file" hidden>
+<progress id="bar" max="100" value="0"></progress>
+<div id="phase" role="status" aria-live="polite">Selecione o pacote inteiro. Ele será lido apenas neste aparelho.</div>
+<section id="result" hidden>
+<div class="top"><h2 id="app"></h2><span class="tag" id="ver"></span></div><p id="pkg"></p>
+<div class="cards"><div><b id="apks">0</b>APK</div><div><b id="obbs">0</b>OBB</div><div><b id="items">0</b>Arquivos internos</div></div>
+<button type="button" id="download">Salvar Inventario-XAPK.json</button>
+<p>Para continuar a análise, anexe o JSON na conversa. Ele reúne nomes, tamanhos e metadados. Você pode revisá-lo antes de enviar.</p>
+<p id="warnings" hidden></p><div id="files"></div>
+</section>
+<footer>O leitor não envia arquivos pela rede. Verifica o CRC32 dos componentes externos e consulta os índices disponíveis em cada pacote. A presença de dados e recursos não comprova que a partida funciona sem servidor. As cópias opcionais recebem o sufixo .bin.</footer>
+</main>
+<script>
+'use strict';
+const get=id=>document.getElementById(id),MiB=1048576,utf=new TextDecoder('utf-8');
+const nfmt=n=>n.toLocaleString('pt-BR'), size=n=>n<1024?n+' B':n<MiB?(n/1024).toFixed(1)+' KiB':(n/MiB).toFixed(2)+' MiB';
+const set=(id,v)=>get(id).textContent=v;
+const check=(p,m)=>{if(!p)throw new Error(m)};
+const progress=(msg,p)=>{set('phase',msg);get('bar').value=p};
+const crcTable=Uint32Array.from({length:256},(_,c)=>{for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c});
+async function bytes(blob,start=0,len=blob.size-start){
+ check(start>=0&&len>=0&&start+len<=blob.size&&len<=32*MiB,'Bloco fora dos limites');
+ return new Uint8Array(await blob.slice(start,start+len).arrayBuffer())
+}
+const view=a=>new DataView(a.buffer,a.byteOffset,a.byteLength);
+const u16=(d,p)=>d.getUint16(p,true),u32=(d,p)=>d.getUint32(p,true);
+const str=(a,i,l)=>utf.decode(a.subarray(i,i+l));
+function clean(x){return String(x??'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,768)}
+function safeName(n){return clean(n).split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._+ -]/g,'_').slice(-140)||'dados.bin'}
+async function directory(file){
+ const from=Math.max(0,file.size-65557),tail=await bytes(file,from),h=view(tail);
+ let e=tail.length-22;
+ while(e>=0&&(u32(h,e)!==0x06054b50||e+22+u16(h,e+20)!==tail.length))e--;
+ check(e>=0,'Índice ZIP não localizado');
+ const count=u16(h,e+10),len=u32(h,e+12),off=u32(h,e+16);
+ check(!u16(h,e+4)&&!u16(h,e+6)&&u16(h,e+8)===count,'ZIP dividido não suportado');
+ check(count!==65535&&len<0xffffffff&&off<0xffffffff,'ZIP64 não suportado');
+ check(len<=30*MiB&&off+len<=from+e,'Índice inválido ou muito grande');
+ const a=await bytes(file,off,len),d=view(a),list=[];
+ for(let i=0,k=0;k<count;k++){
+  check(i+46<=len&&u32(d,i)===0x02014b50,'Índice truncado');
+  const l=u16(d,i+28),end=i+46+l+u16(d,i+30)+u16(d,i+32);
+  check(end<=len&&l<=4096,'Caminho inválido');
+  const path=clean(str(a,i+46,l)).replaceAll('\\','/');
+  if(!path.endsWith('/'))list.push({path,size:u32(d,i+24),packed:u32(d,i+20),method:u16(d,i+10),offset:u32(d,i+42),crc:u32(d,i+16),locked:!!(u16(d,i+8)&1),limit:off});
+  i=end
+ }
+ return list
+}
+async function packed(file,entry){
+ check(!entry.locked,'Entrada protegida, sem leitura');
+ check([0,8].includes(entry.method),'Compressão não suportada');
+ const d=view(await bytes(file,entry.offset,30));
+ check(u32(d,0)===0x04034b50&&u16(d,8)===entry.method&&!(u16(d,6)&1),'Cabeçalho inválido');
+ const start=entry.offset+30+u16(d,26)+u16(d,28);
+ check(start+entry.packed<=entry.limit,'Entrada fora dos limites');
+ return file.slice(start,start+entry.packed)
+}
+function stream(blob,entry){
+ if(entry.method===0)return blob.stream();
+ check(typeof DecompressionStream!=='undefined','Use Chrome ou Edge atualizado para descompactar');
+ return blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))
+}
+async function unpack(file,entry,limit,onprogress){
+ check(entry.size<=limit,'Tamanho excede o limite de leitura');
+ const raw=await packed(file,entry),reader=stream(raw,entry).getReader();
+ let crc=0xffffffff,total=0,prev=0,parts=[],queue=[],prevQueue=0;
+ try{
+  for(;;){
+   const r=await reader.read();if(r.done)break;
+   const chunk=r.value;
+   total+=chunk.length;check(total<=entry.size,'Expansão maior do que o declarado');
+   for(let j=0;j<chunk.length;j++)crc=crcTable[(crc^chunk[j])&255]^(crc>>>8);
+   if(entry.method===8){queue.push(chunk);if(total-prevQueue>=4*MiB){parts.push(new Blob(queue));queue=[];prevQueue=total}}
+   if(total-prev>=6*MiB){prev=total;onprogress?.(total/entry.size);await new Promise(f=>setTimeout(f,0))}
+  }
+ }finally{await reader.cancel().catch(()=>{})}
+ check(total===entry.size,'Tamanho descompactado divergente');
+ check(((crc^0xffffffff)>>>0)===entry.crc,'CRC divergente');
+ return entry.method===0?raw:new Blob([...parts,...queue])
+}
+async function header(file,entry,n=192){
+ const raw=await packed(file,entry);
+ if(!entry.method)return bytes(raw,0,Math.min(raw.size,n));
+ const streamReader=stream(raw,entry).getReader(),buffer=new Uint8Array(n);
+ try{let p=0;while(p<n){const r=await streamReader.read();if(r.done)break;
+ const part=r.value.subarray(0,n-p);buffer.set(part,p);p+=part.length}return buffer.slice(0,p)}
+ finally{await streamReader.cancel().catch(()=>{})}
+}
+function axml(a){
+ const d=view(a),out={permissoes:[],atividades:0};
+ check(a.length>=8&&u16(d,0)===3,'Manifesto binário não reconhecido');
+ let read=()=>'',max=Math.min(a.length,u32(d,4));
+ for(let base=u16(d,2);base+8<=max;){
+  const type=u16(d,base),hs=u16(d,base+2),sz=u32(d,base+4),end=base+sz;
+  check(sz>=8&&hs>=8&&hs<=sz&&end<=max,'Bloco Android inválido');
+  if(type===1){
+   const count=u32(d,base+8),start=base+u32(d,base+20),isUTF8=u32(d,base+16)&256,table=base+hs,bound=end;
+   read=index=>{
+    if(index>=count||table+index*4+4>bound)return '';
+    let p=start+u32(d,table+index*4);
+    if(p>=bound)return '';
+    if(isUTF8){
+     const next=()=>{let t=a[p++];return t&128?((t&127)<<8)|a[p++]:t};
+     next();let n=next();return clean(str(a,p,Math.min(n,768,bound-p)))
+    }
+    let n=u16(d,p);p+=2;if(n&32768){n=(n&32767)*65536+u16(d,p);p+=2}
+    return clean(new TextDecoder('utf-16le').decode(a.subarray(p,Math.min(bound,p+Math.min(n,768)*2))))
+   }
+  }else if(type===258&&hs+20<=sz){
+   const ext=base+hs,tag=read(u32(d,ext+4)),pos=ext+u16(d,ext+8),step=u16(d,ext+10),count=u16(d,ext+12);
+   check(step>=20&&pos+step*count<=end,'Atributos inválidos');
+   const attr=Object.create(null);
+   for(let j=0;j<count;j++){
+    const p=pos+step*j,name=read(u32(d,p+4)),raw=u32(d,p+8),t=a[p+15],val=u32(d,p+16);
+    attr[name]=raw!==0xffffffff?read(raw):t===3?read(val):t===1?'@recurso':val
+   }
+   if(tag==='manifest'){out.pacote=attr.package;out.versao=attr.versionName;out.codigo=attr.versionCode}
+   if(tag==='uses-sdk'){out.sdkMin=attr.minSdkVersion;out.sdkAlvo=attr.targetSdkVersion}
+   if(tag.startsWith('uses-permission')&&attr.name)out.permissoes.push(attr.name);
+   if(tag==='activity')out.atividades++
+  }
+  base=end
+ }
+ check(out.pacote,'Identificador ausente no manifesto Android');
+ return out
+}
+function family(path){
+ const s=path.toLowerCase();
+ if(/\.so$/.test(s))return 'Bibliotecas nativas';
+ if(/\.(dex|dll)$|global-metadata\.dat$/.test(s))return 'Código e metadados';
+ if(/\.(fsb|wav|ogg|mp3|aac|wem|bank|m4a|bnk|acb|awb)$/.test(s))return 'Áudio';
+ if(/\.(png|webp|jpeg|jpg|ktx|pvr|dds|astc|tga)$/.test(s))return 'Imagens e texturas';
+ if(/\.(fbx|obj|mesh|gltf|glb|anim|controller)$/.test(s))return 'Modelos e animações';
+ if(/\.(mp4|webm|usm|mov)$/.test(s))return 'Vídeo';
+ if(/\.(bundle|unity3d|assets|ress|resource|ab|pak|uasset|unity|assetbundle)$|globalgamemanagers|\/level\d+$/.test(s))return 'Dados de jogo';
+ if(/\.(json|xml|ini|csv|txt|bytes|lua|cfg)$/.test(s))return 'Configuração e texto';
+ return 'Outros'
+}
+function analyze(list){
+ const files=list.map(e=>e.path),match=rx=>files.filter(n=>rx.test(n));
+ const signs=match(/libunity\.so$|libil2cpp\.so$|global-metadata\.dat$|libUE4\.so$|libUnreal\.so$|Assembly-CSharp\.dll$|globalgamemanagers$|libcocos2d.*\.so$|libmono.*\.so$|libgodot.*\.so$/i);
+ const tags={cenarios:/map[_/.\d]|scene|island|terrain|landscape|world|level\d|environment/i,personagens:/hero|character|avatar|costume|skin[_/.]|player[_/.]/i,animacoes:/animat|anim[_/.]|skeleton|motion|rigged/i,armas:/weapon|rifle|gun[_/.]|bullet|shotgun/i,interface:/lobby|menu|hud|(?:^|\/)ui[/_.]/i,audio:/music|sound|audio|voice|bgm|sfx/i,partida:/offline|(?:^|[_.\/])bot[s_.\/]|training|replay|practice|matchmak|battle|tutorial/i,rede:/login|network|session|server|patch|hotupdate|remote|download|multiplayer/i};
+ const hints={};
+ for(const [key,rx] of Object.entries(tags)){const res=match(rx);hints[key]={total:res.length,exemplos:res.slice(0,14)}}
+ const groups={};for(const e of list){const k=family(e.path),g=groups[k]??={arquivos:0,bytes:0};g.arquivos++;g.bytes+=e.size}
+ return {indiciosDeMotor:signs.slice(0,40),arquiteturas:[...new Set(files.map(n=>n.match(/^lib\/([^/]+)\//)?.[1]).filter(Boolean))],bibliotecas:match(/^lib\/.+\.so$/i).slice(0,160),categorias:groups,pistasPorNome:hints}
+}
+async function scanChild(blob,part,rows,errors){
+ const sig=await bytes(blob,0,Math.min(blob.size,180));
+ const head=str(sig,0,Math.min(8,sig.length)).split('\0')[0];
+ if(['UnityFS','UnityRaw','UnityWeb'].includes(head)){
+  part.formato=head;part.versoesUnity=utf.decode(sig).match(/\d{1,4}\.\d{1,2}\.\d{1,3}[a-z]\d+/g)||[];return
+ }
+ let list;
+ try{list=await directory(blob)}catch(e){part.formato='Contêiner sem índice ZIP reconhecido';part.inicioHex=Array.from(sig.slice(0,12),v=>v.toString(16).padStart(2,'0')).join(' ');errors.push(part.nome+' • '+e.message);return}
+ part.formato='ZIP';part.arquivos=list.length;
+ Object.assign(part,analyze(list));
+ const am=list.find(e=>e.path==='AndroidManifest.xml');
+ if(am){
+  try{const m=await unpack(blob,am,8*MiB);part.android=axml(await bytes(m))}
+  catch(e){errors.push('Manifesto Android • '+e.message)}
+ }
+ const flags=/globalgamemanagers$|\/mainData$|data\.unity3d$|\.bundle$|\.assets$|\.unity3d$|\.ab$/i;
+ const sample=list.filter(e=>flags.test(e.path)).sort((a,b)=>Number(/globalgamemanagers$/.test(b.path))-Number(/globalgamemanagers$/.test(a.path))).slice(0,25);
+ const versions=new Set();part.cabecalhosUnity=[];
+ for(const item of sample){
+  try{
+   const s=utf.decode(await header(blob,item,180));
+   for(const v of s.match(/\b\d{1,4}\.\d{1,2}\.\d{1,3}[abcfp]\d+\b/g)||[])versions.add(v);
+   if(/^Unity(FS|Raw|Web)/.test(s))part.cabecalhosUnity.push(item.path)
+  }catch{}
+ }
+ part.versoesUnity=Array.from(versions);
+ for(const e of list){
+  if(rows.length>=65000){errors.push('Lista de caminhos limitada a 65.000 entradas');break}
+  rows.push({origem:part.nome,caminho:e.path,bytes:e.size,comprimido:e.packed,metodo:e.method,crc32:e.crc.toString(16).padStart(8,'0'),protegido:e.locked})
+ }
+}
+let report=null,source=null,parts=[],busy=false;
+const append=(root,tag,content,cls='')=>{let el=document.createElement(tag);el.textContent=content;if(cls)el.className=cls;root.append(el);return el};
+const save=(blob,name)=>{
+ const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000)
+};
+function prop(container,title,val){
+ const p=append(container,'div','','row');append(p,'dt',title);append(p,'dd',val||'—')
+}
+function display(){
+ const blocks=get('files');blocks.replaceChildren();
+ const m=report.manifestoXapk||{},all=report.componentes,bin=all.find(c=>c.android?.pacote)?.android;
+ const version=bin?.versao&&bin.versao!=='@recurso'?bin.versao:m.versao;
+ set('app',m.nome||bin?.pacote||m.pacote||'Pacote Android');
+ set('ver',version?'Versão '+version:'Versão não identificada');
+ set('pkg',bin?.pacote||m.pacote||'Identificador indisponível');
+ set('apks',all.filter(c=>/\.apk$/i.test(c.nome)).length);set('obbs',all.filter(c=>/\.obb$/i.test(c.nome)).length);
+ set('items',nfmt(report.arquivos.length));
+ for(const [index,c] of all.entries()){
+  const card=append(blocks,'article',''),top=append(card,'div','','top');
+  append(top,'h3',c.nome);append(top,'span',size(c.bytes),'tag');
+  const dl=append(card,'dl','');
+  prop(dl,'Leitura',c.formato||'Incompleta');prop(dl,'Integridade',c.verificacao);
+  if(c.arquivos!=null)prop(dl,'Entradas',nfmt(c.arquivos));
+  if(c.android){
+   prop(dl,'Pacote Android',c.android.pacote);prop(dl,'Versão interna',String(c.android.versao??'—')+' · código '+(c.android.codigo??'—'));
+   prop(dl,'Acesso à internet',c.android.permissoes.includes('android.permission.INTERNET')?'Declarado no manifesto':'Não consta neste manifesto')
+  }
+  if(c.arquiteturas?.length)prop(dl,'Arquiteturas',c.arquiteturas.join(' · '));
+  if(c.indiciosDeMotor?.length)prop(dl,'Arquivos de motor',c.indiciosDeMotor.slice(0,7).join(', '));
+  if(c.versoesUnity?.length)prop(dl,'Versões nos cabeçalhos',c.versoesUnity.join(', '));
+  if(c.categorias){
+   let info=append(card,'details','');append(info,'summary','Ver categorias e caminhos');
+   for(const [group,x] of Object.entries(c.categorias))prop(info,group,nfmt(x.arquivos)+' · '+size(x.bytes));
+   for(const [key,x] of Object.entries(c.pistasPorNome)){
+    if(!x.total)continue;append(info,'h4',key+' · '+x.total);
+    append(info,'pre',x.exemplos.join('\n'))
+   }
+  }
+  if(c.verificacao==='CRC32 conferido'&&parts[index]){
+   const a=append(card,'button','Extrair cópia de '+safeName(c.nome),'extract');a.type='button';
+   a.onclick=async()=>{
+    if(busy)return;
+    setBusy(true);
+    try{
+     progress('Extraindo cópia local…',0);
+     const original=await unpack(source,parts[index],950*MiB,n=>progress('Extraindo cópia local…',n*100));
+     save(original,safeName(c.nome)+'.bin');progress('Cópia de dados salva com extensão adicional .bin.',100)
+    }catch(e){progress('Erro na cópia • '+e.message,0)}finally{setBusy(false)}
+   }
+  }
+ }
+ set('warnings',report.avisos.join('\n'));get('warnings').hidden=!report.avisos.length;
+ get('result').hidden=false
+}
+function setBusy(v){busy=v;get('file').disabled=v;get('download').disabled=v;get('pick').classList.toggle('busy',v)}
+async function inspect(file){
+ if(!file||busy)return;
+ source=file;report=null;parts=[];setBusy(true);get('result').hidden=true;
+ progress('Lendo o índice do pacote…',1);
+ try{
+  check(file.size>0&&file.size<=1800*MiB,'Arquivo vazio ou com mais de 1,8 GiB');
+  const list=await directory(file);
+  check(list.length<=65000,'Índice muito extenso');
+  const errors=[],rows=[],components=[];
+  const out={formatoRelatorio:1,arquivo:clean(file.name),bytes:file.size,indiceExterno:[],componentes:components,avisos:errors,arquivos:rows,
+   observacao:'Inventário estático. Caminhos e permissões não confirmam funcionamento offline. O CRC verifica a leitura das entradas externas e não comprova a origem do pacote.'};
+  const standalone=/\.apk$/i.test(file.name)&&list.some(e=>e.path==='AndroidManifest.xml');
+  if(!standalone)out.indiceExterno=list.map(x=>({caminho:x.path,bytes:x.size,comprimido:x.packed,protegido:x.locked}));
+  const meta=list.find(e=>/^manifest\.json$/i.test(e.path));
+  if(meta){
+   try{
+    const j=JSON.parse(await (await unpack(file,meta,2*MiB)).text());
+    const m=out.manifestoXapk={nome:clean(j.name),pacote:clean(j.package_name),versao:clean(j.version_name),codigo:clean(j.version_code),expansoes:[],divisoes:[]};
+    for(const e of (Array.isArray(j.expansions)?j.expansions:[]).slice(0,60)){
+     const f=clean(e.file);m.expansoes.push({arquivo:f,destino:clean(e.install_path)});
+     if(f&&!list.some(x=>x.path===f||x.path.endsWith('/'+f)))errors.push('Expansão declarada e ausente • '+f)
+    }
+    for(const e of (Array.isArray(j.split_apks)?j.split_apks:[]).slice(0,100)){
+     const f=clean(e.file);m.divisoes.push(f);
+     if(f&&!list.some(x=>x.path===f||x.path.endsWith('/'+f)))errors.push('APK declarado e ausente • '+f)
+    }
+   }catch(e){errors.push('manifest.json • '+e.message)}
+  }else if(!standalone)errors.push('manifest.json ausente. A versão depende do manifesto Android.');
+  parts=standalone?[null]:list.filter(x=>/\.(apk|obb)$/i.test(x.path)).sort((a,b)=>a.size-b.size);
+  check(parts.length>0,'O índice não mostra APK ou OBB. Selecione o pacote original.');
+  check(parts.length<=128,'Pacote com mais de 128 componentes');
+  const total=parts.reduce((n,e)=>n+(e?e.size:file.size),0);
+  check(total<=1800*MiB,'Componentes declarados ultrapassam 1,8 GiB');
+  let done=0;
+  for(const e of parts){
+   const c={nome:e?e.path:clean(file.name),bytes:e?e.size:file.size,verificacao:e?'Pendente':'APK avulso'};
+   components.push(c);
+   const meter=n=>progress('Lendo '+safeName(c.nome)+' · '+Math.floor(n*100)+'%',4+92*(done+c.bytes*n)/Math.max(1,total));
+   meter(0);
+   try{
+    const blob=e?await unpack(file,e,950*MiB,meter):file;
+    if(e)c.verificacao='CRC32 conferido';
+    await scanChild(blob,c,rows,errors);
+    const m=out.manifestoXapk;
+    if(c.android&&m){
+     if(m.pacote&&c.android.pacote&&m.pacote!==c.android.pacote)errors.push('Pacotes diferentes no XAPK e no APK • '+c.nome);
+     if(m.versao&&c.android.versao&&c.android.versao!=='@recurso'&&m.versao!==c.android.versao)errors.push('Versões divergentes • '+c.nome);
+     if(m.codigo&&c.android.codigo!=null&&m.codigo!==String(c.android.codigo))errors.push('Códigos de versão divergentes • '+c.nome)
+    }
+   }catch(ex){if(c.verificacao==='Pendente')c.verificacao='Leitura incompleta';errors.push(c.nome+' • '+ex.message)}
+   done+=c.bytes
+  }
+  if(!components.some(c=>c.android))errors.push('Não foi possível confirmar a versão interna do APK.');
+  report=out;display();progress(errors.length?'Concluído com observações. Veja o relatório.':'Leitura concluída. Salve o relatório para continuar.',100)
+ }catch(e){progress('Não foi possível ler • '+e.message,0)}finally{setBusy(false);get('file').value=''}
+}
+get('file').onchange=ev=>inspect(ev.target.files[0]);
+get('download').onclick=()=>{if(report&&!busy)save(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Inventario-XAPK.json')};
+get('pick').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!busy){e.preventDefault();get('file').click()}};
+for(const name of ['dragenter','dragover','dragleave','drop'])document.addEventListener(name,e=>{e.preventDefault();get('pick').classList.toggle('drag',name==='dragover'||name==='dragenter');if(name==='drop')inspect(e.dataTransfer.files[0])});
+
+</script></body></html>
