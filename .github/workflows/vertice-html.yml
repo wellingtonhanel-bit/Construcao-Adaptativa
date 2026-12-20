@@ -1,0 +1,36 @@
+name: Vértice · HTML offline
+on:
+  push:
+    branches: [android/vertice-offline]
+    paths: ['HTML/Vertice.html', 'HTML/Vertice.zip', 'HTML/test.cjs', '.github/workflows/vertice-html.yml']
+permissions:
+  contents: read
+jobs:
+  html:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Extrair o pacote e conferir conteúdo
+        working-directory: HTML
+        run: |
+          unzip -t Vertice.zip
+          test "$(unzip -Z -1 Vertice.zip)" = "Vertice.html"
+          mkdir offline
+          unzip Vertice.zip -d offline
+          cmp Vertice.html offline/Vertice.html
+          sha256sum Vertice.html Vertice.zip
+      - name: Testar controles no Chromium offline
+        working-directory: HTML
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.55.1
+          node test.cjs
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Verificacao-HTML
+          path: HTML/*.png
+          if-no-files-found: warn
