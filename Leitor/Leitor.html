@@ -1,6 +1,6 @@
 <!doctype html><html lang="pt-BR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; img-src data:; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; img-src data:; media-src blob:; worker-src 'none'">
 <title>Leitor local de XAPK</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark;background:#09101a;color:#f4f7fa;font:16px/1.5 system-ui,sans-serif}
@@ -33,10 +33,20 @@ h4{text-transform:uppercase;font-size:13px;letter-spacing:1px;margin-bottom:2px}
 .extract{border:1px solid #3c5266;background:#122435;color:#c9e3ed;margin-top:13px;font-size:13px;overflow-wrap:anywhere}.extract:hover{background:#223746}
 footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top:24px}
 @media(max-width:520px){main{padding:23px 15px}article{padding:16px}.cards{gap:7px}.cards div{padding:10px}.row{grid-template-columns:1fr;gap:3px}}
+
+[hidden]{display:none!important}#scene h2{margin-top:12px}#scene h3{margin:18px 0 10px}#scanMsg{white-space:pre-line;color:#dce7f2}#scene{border-color:#346461}
+#mapSave{display:block;width:100%}.plain,#clips button,.action{font:600 14px/1.3 system-ui;color:#a8eee2;border:1px solid #416a74;background:#122c37;padding:10px 13px;margin:0 5px 6px 0;overflow-wrap:anywhere}
+.plain:hover,#clips button:hover,.action:hover{background:#194754}#art,#player{display:block;max-width:100%;max-height:70vh;margin:10px auto;border-radius:6px}#art{background:#0a1520}#picture{margin-bottom:12px}
+#sector,#log,.note,#caption{font-size:14px;overflow-wrap:anywhere}#log:not(:empty){margin-top:15px;color:#ffda96}#sector{padding:10px 14px;background:#0d1926;border-radius:10px;max-height:280px;overflow:auto}#sector strong{display:block;color:#a8eee2}#grid{display:grid;gap:4px;max-width:535px;margin:auto;align-items:center}#grid>*{text-align:center;font:600 clamp(10px,2.7vw,13px)/1.1 system-ui}
+#grid button,#grid .empty{padding:0;height:clamp(25px,7vw,43px);border-radius:4px}
+#grid .empty{background:#172838}#grid button{color:#b2becf;border:1px solid #385161;background:#172838}#grid .tile{color:#93f8e3;background:#123f41;border-color:#287565}#grid .indoors{background:#244474;border-color:#3f76be;color:#cbe4ff}
+#grid button:hover,#grid [aria-pressed=true]{outline:2px solid #ffdc98;outline-offset:-2px}
+.key{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:13px 0;color:#b5c7d6;font-size:12px}.key span:first-child{color:#93f8e3}.key span:nth-child(2){color:#b4d1ff}
+#find{margin:12px 0;background:#081620;color:white;padding:12px;border:1px solid #397079;border-radius:7px;font-size:16px;width:100%}#matches{max-height:300px;overflow:auto;overflow-wrap:anywhere;font-size:13px}#matches p{margin-bottom:5px}#result>details{padding:0 0 18px}
 </style></head><body><main>
 <header><small>ARQUIVOS ANDROID</small><span class="tag">Leitura local</span></header>
 <h1>Leitor de XAPK</h1>
-<p class="lead">Confira a versão do jogo, os pacotes e os arquivos de dados. O leitor funciona no seu navegador, sem instalar o aplicativo.</p>
+<p class="lead">Explore setores de terreno, texturas e vídeos dentro do pacote. Tudo acontece neste aparelho, sem instalar o jogo.</p>
 <label id="pick" for="file" role="button" tabindex="0">
 <svg viewBox="0 0 48 48" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="M6 14L24 4l18 10v20L24 44 6 34zM6 14l18 10 18-10M24 24v20M15 9l18 10v8"/></svg>
 <strong>Escolher XAPK ou APK</strong><span>Ou arraste o arquivo para cá</span>
@@ -46,8 +56,28 @@ footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top
 <section id="result" hidden>
 <div class="top"><h2 id="app"></h2><span class="tag" id="ver"></span></div><p id="pkg"></p>
 <div class="cards"><div><b id="apks">0</b>APK</div><div><b id="obbs">0</b>OBB</div><div><b id="items">0</b>Arquivos internos</div></div>
-<button type="button" id="download">Salvar Inventario-XAPK.json</button>
-<p>Para continuar a análise, anexe o JSON na conversa. Ele reúne nomes, tamanhos e metadados. Você pode revisá-lo antes de enviar.</p>
+
+<article id="scene" hidden>
+<div class="top"><small>EXPLORADOR LOCAL</small><span class="tag" id="sceneTag">Mapa</span></div>
+<h2>Mapa e cenário</h2>
+<p id="scanMsg" role="status"></p>
+<div id="picture" hidden><canvas id="art"></canvas><p id="caption"></p><button class="plain" id="png">Salvar textura em PNG</button></div>
+<button id="mapSave" disabled>Salvar Mapa-Unity.json</button>
+<p class="note">Inclui caminhos, tipos de objeto, amostras de posições locais e até 12 bytes iniciais de formatos desconhecidos. As imagens e os vídeos ficam no aparelho.</p>
+<section id="atlas" hidden><h3>Setores por coordenada</h3>
+<p class="note">Selecione uma célula para conferir os arquivos. Esta grade segue os nomes dos recursos. A escala, a orientação no jogo e o relevo ainda precisam de confirmação.</p>
+<div id="grid"></div>
+<div class="key"><span>● Terreno</span><span>◆ Com interiores</span><span>○ Outra referência</span></div>
+<div id="sector"></div></section>
+<details id="summary"><summary>Formatos e objetos encontrados</summary><pre id="totals"></pre></details>
+<div id="movies" hidden><h3>Vídeos do pacote</h3><div id="clips"></div><video controls playsinline preload="metadata" id="player" hidden></video></div>
+<details id="browser"><summary>Procurar um arquivo interno</summary>
+<input type="search" autocomplete="off" id="find" placeholder="Pesquisar pelo nome ou caminho" aria-label="Filtrar arquivos">
+<div id="matches"></div></details>
+<div id="log" role="status"></div>
+</article>
+<details><summary>Inventário geral do pacote</summary><button type="button" id="download">Salvar Inventario-XAPK.json</button>
+<p>Este inventário reúne nomes, tamanhos e metadados gerais. Para analisar o cenário, use o botão Salvar Mapa-Unity.json acima.</p></details>
 <p id="warnings" hidden></p><div id="files"></div>
 </section>
 <footer>O leitor não envia arquivos pela rede. Verifica o CRC32 dos componentes externos e consulta os índices disponíveis em cada pacote. A presença de dados e recursos não comprova que a partida funciona sem servidor. As cópias opcionais recebem o sufixo .bin.</footer>
@@ -198,6 +228,7 @@ async function scanChild(blob,part,rows,errors){
  try{list=await directory(blob)}catch(e){part.formato='Contêiner sem índice ZIP reconhecido';part.inicioHex=Array.from(sig.slice(0,12),v=>v.toString(16).padStart(2,'0')).join(' ');errors.push(part.nome+' • '+e.message);return}
  part.formato='ZIP';part.arquivos=list.length;
  Object.assign(part,analyze(list));
+ for(const entry of list){if(localFiles.length>=65000)break;localFiles.push({blob,entry,part:part.nome})}
  const am=list.find(e=>e.path==='AndroidManifest.xml');
  if(am){
   try{const m=await unpack(blob,am,8*MiB);part.android=axml(await bytes(m))}
@@ -219,6 +250,505 @@ async function scanChild(blob,part,rows,errors){
   rows.push({origem:part.nome,caminho:e.path,bytes:e.size,comprimido:e.packed,metodo:e.method,crc32:e.crc.toString(16).padStart(8,'0'),protegido:e.locked})
  }
 }
+
+const fit=(data,p,n)=>{
+ check(Number.isSafeInteger(p)&&Number.isSafeInteger(n)&&p>=0&&n>=0&&p+n<=data.length,'Intervalo de dados inválido');
+ return data.subarray(p,p+n)
+};
+class Cursor{
+ constructor(data,le=false){this.a=data;this.v=view(data);this.i=0;this.le=le}
+ take(n){const b=fit(this.a,this.i,n);this.i+=n;return b}
+ skip(n){this.take(n)}
+ align(n=4){this.skip((n-this.i%n)%n)}
+ byte(){return this.v.getUint8(this.i++)}
+ word(){let x=this.v.getUint16(this.i,this.le);this.i+=2;return x}
+ int(){let x=this.v.getUint32(this.i,this.le);this.i+=4;return x}
+ long(){let x=Number(this.v.getBigUint64(this.i,this.le));this.i+=8;check(Number.isSafeInteger(x),'Número fora da faixa');return x}
+ id(){let x=this.v.getBigInt64(this.i,this.le).toString();this.i+=8;return x}
+ f(){let x=this.v.getFloat32(this.i,this.le);this.i+=4;check(Number.isFinite(x)&&Math.abs(x)<1e9,'Transformação inválida');return Math.round(x*1e5)/1e5}
+ z(){let n=this.a.subarray(this.i,this.i+1024).indexOf(0);check(n>=0,'Nome sem terminador');const name=clean(utf.decode(this.take(n)));this.skip(1);return name}
+ name(){let s=clean(utf.decode(this.take(this.count(8192))));this.align();return s}
+ count(limit){let n=this.int();check(n<=limit,'Quantidade fora dos limites');return n}
+}
+function lz4(input,n){
+ const d=new Uint8Array(n);let p=0,w=0;
+ function length(v){if(v===15){let x;do{check(p<input.length,'Comprimento LZ4 truncado');v+=(x=input[p++])}while(x===255)}return v}
+ while(p<input.length){
+  let token=input[p++],lit=length(token>>4);
+  check(w+lit<=n,'Bloco LZ4 excede o tamanho declarado');
+  d.set(fit(input,p,lit),w);w+=lit;p+=lit;
+  if(p===input.length)break;
+  const delta=input[p]|input[p+1]<<8;p+=2;
+  const repeat=length(token&15)+4;
+  check(p<=input.length&&delta&&delta<=w&&w+repeat<=n,'Referência LZ4 inválida');
+  for(let j=0;j<repeat;j++,w++)d[w]=d[w-delta]
+ }
+ check(w===n,'Bloco LZ4 incompleto');return d
+}
+// LZMA raw stream with the 5-byte properties used by Unity.
+function lzma(src,size){
+ check(src.length>=10&&src[0]<225&&src[5]===0,'Parâmetros LZMA inválidos');
+ const lc=src[0]%9,lp=Math.floor(src[0]/9)%5,pb=Math.floor(src[0]/45);
+ const probs=n=>new Uint16Array(n).fill(1024);
+ const literal=probs(768<<(lc+lp)),match=probs(192),short=probs(192),rep=probs(12),which=probs(48),
+  slot=probs(256),dist=probs(128),tail=probs(16),lenA=probs(514),lenB=probs(514);
+ let p=10,r=0xffffffff,c=view(src).getUint32(6),w=0,state=0,back=1,a=1,b=1,e=1;
+ const out=new Uint8Array(size);
+ function norm(){if(r<16777216){check(p<src.length,'Bloco LZMA truncado');r*=256;c=(c*256+src[p++])>>>0}}
+ function bit(m,i){
+  let v=m[i],cut=(r>>>11)*v,t=+(c>=cut);
+  if(t){c-=cut;r-=cut;m[i]=v-(v>>5)}else{r=cut;m[i]=v+((2048-v)>>5)}
+  norm();return t
+ }
+ function tree(m,base,n,rev=false){
+  let k=1,v=0;
+  for(let j=0;j<n;j++){let t=bit(m,base+k);k=k*2+t;v+=t*2**j}
+  return rev?v:k-2**n
+ }
+ function len(m,pos){
+  if(!bit(m,0))return 2+tree(m,2+pos*8,3);
+  return !bit(m,1)?10+tree(m,130+pos*8,3):18+tree(m,258,8)
+ }
+ while(w<size){
+  let pos=w&((1<<pb)-1),q=state*16+pos;
+  if(!bit(match,q)){
+   let ctx=((w&((1<<lp)-1))<<lc)+((out[w-1]||0)>>(8-lc)),off=ctx*768,k=1;
+   if(state>=7){
+    let prev=out[w-back];
+    while(k<256){
+     let y=(prev>>7)&1;prev<<=1;
+     let t=bit(literal,off+256*(1+y)+k);k=k*2+t;if(t!==y)break
+    }
+   }
+   while(k<256)k=k*2+bit(literal,off+k);
+   out[w++]=k-256;state=state<4?0:state<10?state-3:state-6;continue
+  }
+  let count;
+  if(bit(rep,state)){
+   if(!bit(which,state)){
+    if(!bit(short,q)){state=state<7?9:11;count=1}
+   }else{
+    let next=a;
+    if(bit(which,state+12)){
+     next=b;if(bit(which,state+24)){next=e;e=b}b=a
+    }
+    a=back;back=next
+   }
+   if(!count){count=len(lenB,pos);state=state<7?8:11}
+  }else{
+   e=b;b=a;a=back;
+   count=len(lenA,pos);state=state<7?7:10;
+   const s=tree(slot,Math.min(count-2,3)*64,6);
+   let off=s;
+   if(s>=4){
+    const n=(s>>1)-1;off=(2+(s&1))*2**n;
+    if(s<14)off+=tree(dist,off-s-1,n,true);
+    else{
+     let high=0;for(let j=0;j<n-4;j++){r>>>=1;let t=+(c>=r);if(t)c-=r;high=high*2+t;norm()}
+     off+=16*high+tree(tail,0,4,true)
+    }
+   }
+   back=off+1
+  }
+  check(back<=w&&w+count<=size,'Distância ou tamanho LZMA inválido');
+  for(let j=0;j<count;j++,w++)out[w]=out[w-back]
+ }
+ return out
+}
+const codec=x=>['sem compressão','LZMA','LZ4','LZ4HC'][x]||'método '+x;
+function decode(data,n,method){
+ check(n<=32*MiB,'Bloco maior que 32 MiB');
+ if(!method){check(n===data.length,'Bloco de tamanho divergente');return data}
+ if(method===2||method===3)return lz4(data,n);
+ if(method===1)return lzma(data,n);
+ throw Error('Compressão não atendida • '+codec(method))
+}
+function bundle(data,info,budget){
+ const reader=new Cursor(data);
+ check(reader.z()==='UnityFS','Assinatura inesperada');
+ let format=info.estrutura=reader.int();check(format>=6&&format<=8,'Versão de pacote não suportada');
+ reader.z();let rev=reader.z();
+ if(/^\d{1,4}\.\d+\.\d+[a-z]\d+/.test(rev))info.unity=rev;
+ let end=reader.long(),packed=reader.int(),size=reader.int(),flags=reader.int();
+ info.indice=codec(flags&63);
+ check(end===data.length&&size<=2*MiB&&!(flags&~1023),'Cabeçalho fora do padrão suportado');
+ if(format>=7)reader.align(16);
+ const atEnd=!!(flags&128);
+ const table=new Cursor(decode(fit(data,atEnd?end-packed:reader.i,packed),size,flags&63));
+ if(!atEnd)reader.skip(packed);
+ if(flags&512)reader.align(16);
+ table.skip(16);
+ const chunks=[],modes=new Set();let total=0;
+ for(let n=table.count(4096);n--;){
+  let size=table.int(),length=table.int(),mode=table.word()&63;
+  total+=size;modes.add(codec(mode));chunks.push({size,length,mode})
+ }
+ info.compressao=Array.from(modes);info.expandido=total;
+ check(total<=32*MiB&&total<=budget.remaining,'Limite de expansão atingido');
+ budget.remaining-=total;
+ const nodes=[];
+ for(let n=table.count(512);n--;){
+  const offset=table.long(),length=table.long(),flag=table.int(),path=table.z();
+  check(offset+length<=total,'Nó fora do pacote');nodes.push({offset,length,flag,path})
+ }
+ info.nos=nodes.length;
+ const out=new Uint8Array(total);let w=0;
+ for(const b of chunks){
+  const src=reader.take(b.length);check(reader.i<=end-(atEnd?packed:0),'Blocos sobrepostos ao índice');
+  out.set(decode(src,b.size,b.mode),w);w+=b.size
+ }
+ return nodes.map(x=>({path:x.path,flag:x.flag,data:fit(out,x.offset,x.length)}))
+}
+
+
+const kinds={1:'GameObject',4:'Transform',21:'Material',23:'MeshRenderer',28:'Texture2D',33:'MeshFilter',43:'Mesh',48:'Shader',49:'TextAsset',64:'MeshCollider',65:'BoxCollider',74:'AnimationClip',83:'AudioClip',95:'Animator',114:'MonoBehaviour',115:'MonoScript',142:'AssetBundle',154:'TerrainCollider',156:'TerrainData',196:'NavMeshSettings',218:'Terrain',224:'RectTransform',238:'NavMeshData'};
+const texFormats={1:'Alpha8',3:'RGB24',4:'RGBA32',5:'ARGB32',7:'RGB565',10:'DXT1',12:'DXT5',14:'BGRA32',34:'ETC_RGB4',45:'ETC2_RGB',46:'ETC2_RGBA1',47:'ETC2_RGBA8',64:'ETC crunched',65:'ETC2 crunched'};
+function texData(r,nodes,info,images){
+ const nome=r.name();r.skip(8);
+ const w=r.int(),h=r.int();r.skip(4);const fmt=r.int(),mips=r.int();
+ check(w>0&&h>0&&w<=16384&&h<=16384&&mips<=24,'Dimensões incompatíveis');
+ const t={nome,largura:w,altura:h,formato:texFormats[fmt]||(fmt>=48&&fmt<=59?'ASTC '+fmt:'formato '+fmt)};
+ (info.texturas??=[]).push(t);
+ if(!images)return;
+ try{
+  r.skip(4+4+8+24+8);
+  const n=r.int();let data;
+  if(n)data=r.take(n);else{
+   let start=r.int(),size=r.int(),ref=r.name().split('/').pop();
+   let file=nodes.find(x=>x.path.split('/').pop()===ref);
+   check(file&&ref,'Arquivo de textura externo ausente');data=fit(file.data,start,size)
+  }
+  if(images.length<12)images.push({w,h,fmt,data,t})
+ }catch(e){t.aviso='Dados de imagem indisponíveis • '+e.message}
+}
+function serialized(node,nodes,info,images){
+ const buf=node.data,r=new Cursor(buf);
+ let meta=r.int(),end=r.int(),ver=r.int(),start=r.int(),little=r.byte()===0;
+ check(end===buf.length&&ver>=17&&ver<=21&&start>=20&&meta<=start,'Arquivo serializado incompatível');
+ r.skip(3);r.le=little;
+ const engine=r.z();check(/^\d+\.\d+\.\d+/.test(engine),'Versão não reconhecida');
+ r.skip(4);let types=[],tree=r.byte();
+ for(let n=r.count(4096);n--;){
+  const id=r.int();types.push(id);r.skip(3+(id===114?16:0)+16);
+  if(tree){let rows=r.count(100000),len=r.int();r.skip(rows*(ver>=19?32:24)+len)}
+  if(ver>=21)r.skip(r.count(16384)*4)
+ }
+ const count=r.count(60000),objects=[],names=new Map(),classes={};
+ for(let j=0;j<count;j++){
+  r.align();let id=r.id(),at=start+r.int(),sz=r.int(),index=r.int();
+  check(index<types.length&&at+sz<=end,'Registro de objeto inválido');
+  let k=types[index],key=kinds[k]||('Classe '+k);
+  classes[key]=(classes[key]||0)+1;
+  if([1,4,28,43,49,156,238].includes(k))objects.push({id,k,at,sz})
+ }
+ check(r.i<=start,'Índice de objetos fora do arquivo');
+ const obj={versao:engine,estrutura:ver,classes,arvoreDeTipos:!!tree};
+ (info.serializados??=[]).push(obj);
+ if(!/^2018\.[234]\./.test(engine))return;
+ const coords=[],models=[];
+ for(const o of objects){
+  const q=new Cursor(fit(buf,o.at,o.sz),little);
+  try{
+   if(o.k===1){q.skip(q.count(2000)*12+4);names.set(o.id,q.name())}
+   if(o.k===4&&coords.length<1500){
+    if(q.int()!==0)continue;
+    const ref=q.id(),rot=[q.f(),q.f(),q.f(),q.f()],pos=[q.f(),q.f(),q.f()],scale=[q.f(),q.f(),q.f()];
+    q.skip(12*q.count(30000));const parentFile=q.int(),parent=q.id();
+    if(parentFile===0&&Math.abs(Math.hypot(...rot)-1)<0.02)coords.push({ref,pos,rot,scale,parent,id:o.id})
+   }
+   if(o.k===28&&(info.texturas?.length||0)<32)texData(q,nodes,info,images);
+   if([43,49,156,238].includes(o.k)&&models.length<32)models.push({tipo:kinds[o.k],nome:q.name(),bytes:o.sz})
+  }catch{obj.objetosParciais=(obj.objetosParciais||0)+1}
+ }
+ if(models.length)obj.recursos=models;
+ if(coords.length){
+  const roots=coords.filter(x=>x.parent==='0');
+  obj.raizes=roots.length;
+  obj.transformacoesLocais=[...roots,...coords.filter(x=>x.parent!=='0')].slice(0,16).map(x=>({nome:names.get(x.ref)||'',id:x.id,pai:x.parent,posicao:x.pos,rotacao:x.rot,escala:x.scale}));
+  obj.amostraParcial=coords.length>16||classes.Transform>coords.length
+ }
+}
+function inspectAsset(buf,info,budget,images){
+ let prefix=str(buf,0,12);
+ let nodes=[];
+ if(prefix.startsWith('UnityFS\0')){
+  info.formato='UnityFS';nodes=bundle(buf,info,budget)
+ }else if(buf.length>=20&&view(buf).getUint32(4)===buf.length&&view(buf).getUint32(8)>=17&&view(buf).getUint32(8)<=21){
+  info.formato='Unity serializado';nodes=[{path:'',data:buf,flag:4}]
+ }else{
+  info.formato=['UnityWeb','UnityRaw','BKHD','OggS','RIFF','PK\x03\x04','\x1f\x8b','\uFFFDPNG'].find(x=>prefix.startsWith(x))||'Não reconhecido';
+  if(info.formato==='Não reconhecido')info.prefixoHex=Array.from(buf.subarray(0,12),x=>x.toString(16).padStart(2,'0')).join('');
+  return
+ }
+ for(const node of nodes){
+  if(/\.(?:resS|resource)$/i.test(node.path))continue;
+  if(!(node.flag&4)&&!(node.data.length>=20&&view(node.data).getUint32(4)===node.data.length))continue;
+  try{serialized(node,nodes,info,images)}catch(e){(info.avisos??=[]).push(clean(e.message))}
+ }
+}
+function pixels(img){
+ const {w,h,data,fmt}=img;
+ check(w*h<=16777216,'Imagem muito grande para a prévia');
+ const channels=({1:1,3:3,4:4,5:4,7:2,14:4})[fmt];
+ if([34,45,47].includes(fmt))return etcPixels(img);
+ if(!channels)return compressedPixels(img);
+ check(data.length>=w*h*channels,'Pixels incompletos');
+ const out=new Uint8ClampedArray(4*w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  let a=((h-y-1)*w+x)*channels,b=(y*w+x)*4;
+  if(fmt===7){
+   let n=data[a]+data[a+1]*256;out[b]=255*(n>>11)/31;out[b+1]=255*((n>>5)&63)/63;out[b+2]=255*(n&31)/31;out[b+3]=255
+  }else if(fmt===1){out[b]=out[b+1]=out[b+2]=data[a];out[b+3]=255}
+  else{
+   out[b]=data[a+(fmt===14?2:fmt===5?1:0)];out[b+1]=data[a+(fmt===5?2:1)];out[b+2]=data[a+(fmt===14?0:fmt===5?3:2)];
+   out[b+3]=fmt===3?255:data[a+(fmt===5?0:3)]
+  }
+ }
+ return out
+}
+function compressedPixels({w,h,data,fmt}){
+ let tmp=document.createElement('canvas'),gl=tmp.getContext('webgl2',{antialias:false,depth:false,preserveDrawingBuffer:true});
+ check(gl,'Este navegador não oferece WebGL 2 para abrir a textura');
+ try{
+  let ext='etc',code=({10:0x83f1,12:0x83f3,34:0x9274,45:0x9274,46:0x9276,47:0x9278})[fmt],block=4,len=[10,34,45,46].includes(fmt)?8:16;
+  if(fmt===10||fmt===12)ext='s3tc';
+  if(fmt>=48&&fmt<=59){
+   let k=(fmt-48)%6;ext='astc';code=0x93b0+[0,2,4,7,11,13][k];block=[4,5,6,8,10,12][k]
+  }
+  check(code&&gl.getExtension('WEBGL_compressed_texture_'+ext),'Formato da textura indisponível neste navegador');
+  tmp.width=w;tmp.height=h;gl.viewport(0,0,w,h);
+  check(gl.drawingBufferWidth===w&&gl.drawingBufferHeight===h,'Resolução indisponível');
+  const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.compressedTexImage2D(gl.TEXTURE_2D,0,code,w,h,0,fit(data,0,Math.ceil(w/block)*Math.ceil(h/block)*len));
+  check(gl.getError()===gl.NO_ERROR,'Não foi possível decodificar a textura');
+  const program=gl.createProgram();
+  for(const [type,src] of [[gl.VERTEX_SHADER,'out vec2 uv; void main(){vec2 t=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=vec2(t.x,1.0-t.y);gl_Position=vec4(t*2.0-1.0,0.0,1.0);}'],[gl.FRAGMENT_SHADER,'precision highp float; in vec2 uv; uniform sampler2D img; out vec4 frag; void main(){frag=texture(img,uv);}']]){
+   let shader=gl.createShader(type);gl.shaderSource(shader,'#version 300 es\n'+src);gl.compileShader(shader);gl.attachShader(program,shader)
+  }
+  gl.linkProgram(program);check(gl.getProgramParameter(program,gl.LINK_STATUS),'Falha de renderização');
+  gl.useProgram(program);gl.drawArrays(gl.TRIANGLES,0,3);
+  const out=new Uint8Array(4*w*h);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,out);
+  check(!gl.isContextLost()&&gl.getError()===gl.NO_ERROR,'Falha de leitura da textura');
+  return new Uint8ClampedArray(out.buffer)
+ }finally{gl.getExtension('WEBGL_lose_context')?.loseContext()}
+}
+
+
+// ETC1 and ETC2/EAC, Khronos Data Format Specification v1.4, sections 22.1–22.3.
+function etcPixels({w,h,data,fmt}){
+ const rgba=fmt===47,bsize=rgba?16:8,d=view(data),out=new Uint8ClampedArray(4*w*h);
+ check(data.length>=Math.ceil(w/4)*Math.ceil(h/4)*bsize,'Blocos ETC incompletos');
+ const aa=[[3,6,9,15],[3,7,10,13],[2,5,8,13],[2,4,6,13],[3,6,8,12],[3,7,9,11],[4,7,8,11],[3,5,8,11],[2,6,8,10],[2,5,8,10],[2,4,8,10],[2,5,7,10],[3,4,7,10],[1,2,3,10],[4,6,8,9],[3,5,7,9]];
+ const mods=[[2,8],[5,17],[9,29],[13,42],[18,60],[24,80],[33,106],[47,183]],dst=[3,6,11,16,23,32,41,64];
+ const delta=v=>(v>>3)+(v&3)-(v&4),six=x=>x*4+(x>>4),seven=x=>x*2+(x>>6);
+ let p=0;
+ for(let y=0;y<h;y+=4)for(let x=0;x<w;x+=4,p+=bsize){
+  let q=p+(rgba?8:0),a=data[q],b=data[q+1],c=data[q+2],u=data[q+3],bits=d.getUint32(q+4);
+  let v0=[a,b,c],v1=v0.map(delta),mode=0,dis=0,v2;
+  if(!(u&2)){v1=v0.map(n=>(n&15)*17);v0=v0.map(n=>(n>>4)*17)}
+  else if(v1[0]<0||v1[0]>31){
+   mode=1;v0=[((a>>1)&12)|(a&3),b>>4,b&15];v1=[c>>4,c&15,u>>4];dis=dst[((u>>1)&6)|(u&1)]
+  }else if(v1[1]<0||v1[1]>31){
+   mode=2;v0=[(a>>3)&15,((a&7)<<1)|((b>>4)&1),(b&8)|((b&3)<<1)|(c>>7)];
+   v1=[(c>>3)&15,((c&7)<<1)|(u>>7),(u>>3)&15];
+   const value=v=>v[0]*256+v[1]*16+v[2];
+   dis=dst[(u&4)|((u&1)<<1)|Number(value(v0)>=value(v1))]
+  }else if(v1[2]<0||v1[2]>31){
+   mode=3;v0=[six((a>>1)&63),seven(((a&1)<<6)|((b>>1)&63)),six(((b&1)<<5)|(c&24)|((c&3)<<1)|(u>>7))];
+   v1=[six(((u>>1)&62)|(u&1)),seven(bits>>>25),six((bits>>>19)&63)];
+   v2=[six((bits>>>13)&63),seven((bits>>>6)&127),six(bits&63)]
+  }else{
+   v0=v0.map(n=>(n&248)|(n>>5));v1=v1.map(n=>n*8+(n>>2))
+  }
+  for(let j=0;j<4&&y+j<h;j++)for(let i=0;i<4&&x+i<w;i++){
+   const k=i*4+j,index=((bits>>>k)&1)|((bits>>>(k+15))&2),z=((h-1-y-j)*w+x+i)*4;
+   if(mode===3){
+    for(let ch=0;ch<3;ch++)out[z+ch]=((4-i-j)*v0[ch]+i*v1[ch]+j*v2[ch]+2)>>2
+   }else{
+    let color,offset;
+    if(!mode){
+     const right=(u&1)?j>=2:i>=2;
+     color=right?v1:v0;offset=(index>=2?-1:1)*mods[right?(u>>2)&7:u>>5][index&1];
+     for(let ch=0;ch<3;ch++)out[z+ch]=color[ch]+offset
+    }else{
+     color=mode===1?(index?v1:v0):(index>=2?v1:v0);
+     offset=mode===1?(index===1?dis:index===3?-dis:0):(index&1?-dis:dis);
+     for(let ch=0;ch<3;ch++)out[z+ch]=color[ch]*17+offset
+    }
+   }
+   out[z+3]=255;
+   if(rgba){
+    const start=p+2+((3*k)>>3),sel=(((data[start]<<8)|data[start+1])>>(13-(3*k%8)))&7;
+    const v=aa[data[p+1]&15][sel&3];out[z+3]=data[p]+(data[p+1]>>4)*(sel<4?-v:v-1)
+   }
+  }
+ }
+ return out
+}
+
+
+const tilePattern=/(?:^|\/)terrain_x(-?\d{1,4})_z(-?\d{1,4})(?:\.\w+)?$/i;
+const imagePattern=/(?:^|\/)(?:[^/]*(?:world[_-]?map|map[_-]?world|minimap|bigmap)|map)\b(?:\.[a-z0-9]+)?$/i;
+const moviePattern=/\.(mp4|webm)$/i;
+const scenePattern=/(?:\.wld$|\/(?:levels?\d+|[^/]*battleconfigasset|xml)$|\/(?:buildings?|buildingindoors|ground|navmesh|terrain|outdoors|mountains)\/[^/]+$)/i;
+const tileKey=(x,z)=>'x'+x+'_z'+z;
+function sectors(list){
+ const cells=new Map();
+ for(const item of list){
+  const s=item.entry.path;
+  const m=s.match(/(?:^|[\/_])x(-?\d{1,4})_z(-?\d{1,4})(?=$|[._\/])/i);if(!m)continue;
+  const x=Number(m[1]),z=Number(m[2]),key=tileKey(x,z);
+  let c=cells.get(key);
+  if(!c){c={x,z,key,terrain:0,inside:0,refs:[]};cells.set(key,c)}
+  c.refs.push(item);if(tilePattern.test(s))c.terrain++;
+  if(/indoor/i.test(s))c.inside++
+ }
+ return Array.from(cells.values()).sort((a,b)=>b.z-a.z||a.x-b.x)
+}
+function selectCell(c,button){
+ for(const x of get('grid').querySelectorAll('button'))x.setAttribute('aria-pressed',String(button===x));
+ const el=get('sector');el.replaceChildren();
+ append(el,'strong',c.key+' · '+c.refs.length+' referência(s)');
+ for(const r of c.refs.slice(0,50))append(el,'div',r.entry.path.split('/').slice(-2).join('/')+' · '+size(r.entry.size));
+ el.scrollTop=0
+}
+function drawSectors(cells){
+ const el=get('grid');el.replaceChildren();get('atlas').hidden=true;
+ if(!cells.length)return;
+ const xs=cells.map(e=>e.x),zs=cells.map(e=>e.z);
+ const [xl,xr,zb,zt]=[Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)];
+ if(xr-xl>14||zt-zb>24)return;
+ el.style.gridTemplateColumns='1.1fr repeat('+(xr-xl+1)+',1fr)';
+ const lookup=new Map(cells.map(c=>[c.key,c]));
+ append(el,'span','Z / X');
+ for(let x=xl;x<=xr;x++)append(el,'span',x);
+ let first=null,best=-1;
+ for(let z=zt;z>=zb;z--){
+  append(el,'span',z);
+  for(let x=xl;x<=xr;x++){
+   const c=lookup.get(tileKey(x,z));
+   if(!c){append(el,'span','','empty');continue}
+   let b=append(el,'button',c.inside?'◆':c.terrain?'●':'○',c.inside?'indoors':c.terrain?'tile':'');
+   b.title=c.key+' · '+c.refs.length+' arquivo(s)';b.setAttribute('aria-label',b.title);
+   b.onclick=()=>selectCell(c,b);
+   if(c.refs.length>best){best=c.refs.length;first=b}
+  }
+ }
+ get('atlas').hidden=false;first?.click()
+}
+
+
+let localFiles=[],diagnostic=null,mediaURL=null,artName='textura';
+function clearLocal(){
+ let video=get('player');video.onerror=null;video.pause();video.removeAttribute('src');video.load();video.hidden=true;
+ if(mediaURL)URL.revokeObjectURL(mediaURL);
+ mediaURL=null;localFiles=[];diagnostic=null;
+ for(const id of ['picture','scene','movies','atlas'])get(id).hidden=true;
+ for(const id of ['sector','grid','clips','matches','log','totals','scanMsg'])get(id).replaceChildren();
+ get('art').width=get('art').height=1;get('mapSave').disabled=true;
+ get('find').value='';get('browser').open=get('summary').open=false
+}
+async function fetchLocal(f,mode){
+ if(busy)return;setBusy(true);
+ const vid=get('player'),name=safeName(f.entry.path);
+ try{
+  set('log','Conferindo '+name+'…');
+  const file=await unpack(f.blob,f.entry,128*MiB);
+  if(mode==='play'){
+   const webm=/\.webm$/i.test(f.entry.path),hdr=await bytes(file,0,Math.min(24,file.size));
+   check(hdr.length>=12&&(webm?view(hdr).getUint32(0)===0x1a45dfa3:str(hdr,4,4)==='ftyp'),'Vídeo sem cabeçalho reconhecido');
+   vid.pause();if(mediaURL)URL.revokeObjectURL(mediaURL);
+   mediaURL=URL.createObjectURL(file.slice(0,file.size,webm?'video/webm':'video/mp4'));
+   vid.onerror=()=>set('log','O navegador não conseguiu reproduzir este vídeo. Você pode salvar a cópia local.');
+   vid.hidden=false;vid.src=mediaURL;vid.load();set('log','Use os controles do vídeo para reproduzir.');
+   vid.play().catch(()=>{})
+  }else{
+   save(file,name+'.bin');set('log','Cópia de '+name+' com extensão adicional .bin')
+  }
+ }catch(e){set('log',clean(e.message))}finally{setBusy(false)}
+}
+function fileButtons(el,f){
+ if(moviePattern.test(f.entry.path))append(el,'button','Assistir · '+safeName(f.entry.path),'action').onclick=()=>fetchLocal(f,'play');
+ append(el,'button','Salvar cópia · '+size(f.entry.size),'action').onclick=()=>fetchLocal(f,'save')
+}
+function searchFiles(){
+ const root=get('matches'),q=get('find').value.trim().toLowerCase();root.replaceChildren();
+ const hits=localFiles.filter(f=>f.entry.path.toLowerCase().includes(q));
+ append(root,'div',nfmt(hits.length)+' resultado(s)'+(hits.length>30?' · exibindo os primeiros 30':''));
+ for(const f of hits.slice(0,30)){
+  append(root,'p',f.entry.path);
+  if(!f.entry.locked&&f.entry.size<=128*MiB)fileButtons(root,f)
+ }
+}
+get('find').oninput=searchFiles;get('browser').ontoggle=()=>{if(get('browser').open)searchFiles()};
+get('mapSave').onclick=()=>{
+ if(diagnostic&&!busy)save(new Blob([JSON.stringify(diagnostic,null,2)],{type:'application/json'}),'Mapa-Unity.json')
+};
+get('png').onclick=()=>{
+ const name=artName;get('art').toBlob(blob=>{if(blob)save(blob,name+'.png')},'image/png')
+};
+function showImage(images,info){
+ for(const img of images.sort((a,b)=>b.w*b.h-a.w*a.h)){
+  try{
+   const rgba=pixels(img),canvas=get('art');canvas.width=img.w;canvas.height=img.h;
+   canvas.getContext('2d').putImageData(new ImageData(rgba,img.w,img.h),0,0);
+   artName=safeName(img.t.nome||info.caminho);
+   set('caption',artName+' · '+img.w+' × '+img.h+' · '+img.t.formato+' · Textura extraída do pacote. A posição dos objetos 3D precisa de verificação própria.');
+   get('picture').hidden=false;info.imagemExibida=true;return
+  }catch(e){img.t.aviso=clean(e.message)}
+ }
+}
+function priority(s){
+ if(imagePattern.test(s))return 0;
+ if(/\.wld$|\/level\d+$|\/(?:[^/]*battleconfigasset|xml)$/i.test(s))return 1;
+ if(tilePattern.test(s))return 2;
+ if(scenePattern.test(s))return 3;
+ return 4
+}
+async function analyzeMap(){
+ get('scene').hidden=!localFiles.length;if(!localFiles.length)return;
+ const cells=sectors(localFiles),tiles=cells.filter(x=>x.terrain).length;
+ drawSectors(cells);
+ const movies=localFiles.filter(x=>moviePattern.test(x.entry.path));
+ get('movies').hidden=movies.length===0;
+ for(const m of movies.slice(0,8)){let row=append(get('clips'),'div','');fileButtons(row,m)}
+ const all=localFiles.filter(f=>priority(f.entry.path)<4).sort((a,b)=>priority(a.entry.path)-priority(b.entry.path));
+ const chosen=all.slice(0,550),found={},types={},details=[],budget={remaining:320*MiB};
+ let remaining=160*MiB,examined=0,files3d=0,failed=0;
+ const tick=()=>progress('Examinando cenário · '+details.length+' de '+chosen.length,96+3*details.length/Math.max(1,chosen.length));
+ for(const f of chosen){
+  if(details.length%12===0){tick();await new Promise(r=>setTimeout(r,0))}
+  const entry=f.entry,s=entry.path,info={origem:safeName(f.part),caminho:s,bytes:entry.size};
+  details.push(info);
+  try{
+   check(entry.size<=remaining&&entry.size<=32*MiB,'Excede o limite de leitura do cenário');remaining-=entry.size;
+   const b=await unpack(f.blob,entry,32*MiB);info.crc32='conferido';examined++;
+   let images=imagePattern.test(s)&&get('picture').hidden?[]:null;
+   inspectAsset(await bytes(b),info,budget,images);
+   if(images?.length)showImage(images,info);
+   if(info.serializados?.some(x=>x.classes.Mesh||x.classes.TerrainData))files3d++;
+   for(const obj of info.serializados||[])for(const [k,v] of Object.entries(obj.classes))types[k]=(types[k]||0)+v
+  }catch(e){info.erro=clean(e.message);failed++}
+  const kind=info.formato||'Sem leitura';found[kind]=(found[kind]||0)+1
+ }
+ const over=all.length-chosen.length;
+ set('sceneTag',tiles?tiles+' setores com terreno':'Dados locais');
+ let lines=[nfmt(examined)+' arquivos conferidos por CRC32. '+nfmt(files3d)+' com malha ou dados de terreno identificados.'];
+ if(failed||over)lines.push((failed+over)+' arquivo(s) com erro ou fora dos limites de leitura.');
+ if(get('picture').hidden)lines.push(all.some(x=>imagePattern.test(x.entry.path))?'A textura candidata não pôde ser exibida. Consulte os formatos no diagnóstico.':'Nenhuma textura de mapa identificada pelo nome.');
+ set('scanMsg',lines.join('\n'));
+ const describe=obj=>Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' · '+nfmt(v)).join('\n');
+ set('totals','Arquivos por formato\n'+(describe(found)||'Sem candidatos')+'\n\nObjetos identificados\n'+(describe(types)||'Nenhum tipo confirmado'));
+ diagnostic={formatoRelatorio:'mapa-2',pacote:report.manifestoXapk?.pacote||report.componentes.find(c=>c.android)?.android.pacote,versao:report.manifestoXapk?.versao||report.componentes.find(c=>c.android)?.android.versao,
+  criterio:'Coordenadas extraídas dos nomes de arquivo. Posições locais seguem a hierarquia de cada objeto. A grade não comprova escala, orientação ou limites jogáveis. Contagens de classes limitadas aos dados abertos.',
+  setores:cells.map(c=>({x:c.x,z:c.z,terreno:c.terrain,interiores:c.inside,referencias:c.refs.slice(0,60).map(t=>t.entry.path)})),
+  candidatos:all.length,foraDoLimite:over,crcConferido:examined,formatos:found,objetos:types,comGeometria:files3d,arquivos:details};
+ get('mapSave').disabled=!details.length&&!cells.length;
+ if(get('mapSave').disabled)get('scene').querySelector('.note').hidden=true;
+ else get('scene').querySelector('.note').hidden=false
+}
+
 let report=null,source=null,parts=[],busy=false;
 const append=(root,tag,content,cls='')=>{let el=document.createElement(tag);el.textContent=content;if(cls)el.className=cls;root.append(el);return el};
 const save=(blob,name)=>{
@@ -277,7 +807,7 @@ function display(){
 function setBusy(v){busy=v;get('file').disabled=v;get('download').disabled=v;get('pick').classList.toggle('busy',v)}
 async function inspect(file){
  if(!file||busy)return;
- source=file;report=null;parts=[];setBusy(true);get('result').hidden=true;
+ clearLocal();source=file;report=null;parts=[];setBusy(true);get('result').hidden=true;
  progress('Lendo o índice do pacote…',1);
  try{
   check(file.size>0&&file.size<=1800*MiB,'Arquivo vazio ou com mais de 1,8 GiB');
@@ -328,7 +858,7 @@ async function inspect(file){
    done+=c.bytes
   }
   if(!components.some(c=>c.android))errors.push('Não foi possível confirmar a versão interna do APK.');
-  report=out;display();progress(errors.length?'Concluído com observações. Veja o relatório.':'Leitura concluída. Salve o relatório para continuar.',100)
+  report=out;try{await analyzeMap()}catch(e){errors.push('Leitura do cenário • '+clean(e.message))}display();progress(errors.length?'Concluído com observações. Veja o relatório.':'Leitura concluída. Confira os resultados abaixo.',100)
  }catch(e){progress('Não foi possível ler • '+e.message,0)}finally{setBusy(false);get('file').value=''}
 }
 get('file').onchange=ev=>inspect(ev.target.files[0]);
