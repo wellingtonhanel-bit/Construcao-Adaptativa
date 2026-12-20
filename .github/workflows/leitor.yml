@@ -42,6 +42,9 @@ jobs:
                       with obb.open('bloco.bin','w') as block:
                           for i in range(400):
                               block.write(bytes(1048576))
+              if test=='demo':
+                  Path("copia-dados.obb").write_bytes(Path('dados.obb').read_bytes())
+                  Path("copia-demo.apk").write_bytes(Path('demo.apk').read_bytes())
               with ZipFile(test+'.xapk','w') as outer:
                   outer.writestr('manifest.json',json.dumps(meta),compress_type=ZIP_DEFLATED)
                   outer.write('demo.apk',compress_type=ZIP_DEFLATED)

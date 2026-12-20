@@ -35,9 +35,11 @@ async function main(){
    assert(info.componentes.some(e=>e.versoesUnity.includes('2021.3.12f1')));
    assert(!JSON.stringify(info).includes('nao-exportar-conteudo'));
    if(test==='demo'){
-    let copy=page.waitForEvent('download');await page.locator('.extract').first().click();
+    for(let bit=0;bit<2;bit++){
+    let copy=page.waitForEvent('download');await page.locator('.extract').nth(bit).click();
     const output=await copy;
-    assert(fs.readFileSync(await output.path()).equals(fs.readFileSync(base+output.suggestedFilename().slice(0,-4))));
+    assert(fs.readFileSync(await output.path()).equals(fs.readFileSync(base+'copia-'+output.suggestedFilename().slice(0,-4))));
+    }
    }
    console.log('Tamanho do arquivo de teste',info.bytes);
   }
