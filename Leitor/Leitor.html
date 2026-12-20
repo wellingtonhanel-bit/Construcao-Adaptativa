@@ -64,6 +64,7 @@ footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top
 <div id="picture" hidden><canvas id="art"></canvas><p id="caption"></p><button class="plain" id="png">Salvar textura em PNG</button></div>
 <button id="mapSave" disabled>Salvar Mapa-Unity.json</button>
 <p class="note">Inclui caminhos, tipos de objeto, amostras de posições locais e até 12 bytes iniciais de formatos desconhecidos. As imagens e os vídeos ficam no aparelho.</p>
+<button id="docSave" class="plain" hidden>Salvar relatório para leitura (.md)</button>
 <section id="atlas" hidden><h3>Setores por coordenada</h3>
 <p class="note">Selecione uma célula para conferir os arquivos. Esta grade segue os nomes dos recursos. A escala, a orientação no jogo e o relevo ainda precisam de confirmação.</p>
 <div id="grid"></div>
@@ -646,7 +647,7 @@ function clearLocal(){
  mediaURL=null;localFiles=[];diagnostic=null;
  for(const id of ['picture','scene','movies','atlas'])get(id).hidden=true;
  for(const id of ['sector','grid','clips','matches','log','totals','scanMsg'])get(id).replaceChildren();
- get('art').width=get('art').height=1;get('mapSave').disabled=true;
+ get('art').width=get('art').height=1;get('mapSave').disabled=true;get('docSave').hidden=true;
  get('find').value='';get('browser').open=get('summary').open=false
 }
 async function fetchLocal(f,mode){
@@ -745,9 +746,67 @@ async function analyzeMap(){
   setores:cells.map(c=>({x:c.x,z:c.z,terreno:c.terrain,interiores:c.inside,referencias:c.refs.slice(0,60).map(t=>t.entry.path)})),
   candidatos:all.length,foraDoLimite:over,crcConferido:examined,formatos:found,objetos:types,comGeometria:files3d,arquivos:details};
  get('mapSave').disabled=!details.length&&!cells.length;
+ get('docSave').hidden=get('mapSave').disabled;
  if(get('mapSave').disabled)get('scene').querySelector('.note').hidden=true;
  else get('scene').querySelector('.note').hidden=false
 }
+
+
+function markdownReport(doc,pack){
+ const esc=v=>String(v??'—').replace(/[^\p{L}\p{N} ._()\/+\-]/gu,' ').trim().slice(0,230)||'—';
+ const lines=[
+  '# Mapa e cenário · '+esc(doc.pacote),
+  '',
+  'Versão '+esc(doc.versao)+' · '+nfmt(pack.arquivos.length)+' arquivos no índice · '+nfmt(pack.bytes)+' bytes no pacote.',
+  '',
+  '## Leitura do pacote',
+  '',
+  '| Componente | Entradas | Verificação | Versões de Unity indicadas |',
+  '|---|---:|---|---|'
+ ];
+ for(const part of pack.componentes)lines.push('| '+esc(safeName(part.nome))+' | '+esc(part.arquivos)+' | '+esc(part.verificacao)+' | '+esc(part.versoesUnity?.join(' / '))+' |');
+ lines.push('','## Análise do cenário','',
+  nfmt(doc.candidatos)+' candidatos selecionados pelo nome. '+nfmt(doc.crcConferido)+' arquivos passaram pela conferência de CRC32. O leitor identificou malhas ou dados de terreno em '+nfmt(doc.comGeometria)+' arquivos. '+nfmt(doc.foraDoLimite)+' candidatos ficaram fora do limite de análise.',
+  '',doc.criterio,'');
+ const tally=(title,counts)=>{
+  lines.push('### '+title,'');
+  const pairs=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  if(!pairs.length)lines.push('Nenhum tipo identificado.');
+  for(const [k,v] of pairs)lines.push('- '+esc(k)+' · '+nfmt(v));
+  lines.push('')
+ };
+ tally('Arquivos por formato',doc.formatos);tally('Objetos nos arquivos lidos',doc.objetos);
+ lines.push('## Setores por coordenada','',
+  'O número de referências a interiores conta nomes de arquivos. Vários arquivos podem fazer parte do mesmo edifício. Um traço indica que o dado não foi identificado.','',
+  '| Setor | Terrenos | Referências a interiores | Iluminação pelo nome | Outras pistas nos nomes |',
+  '|---|---:|---:|---|---|');
+ for(const cell of doc.setores){
+  const hints=new Set();
+  for(const path of cell.referencias){
+   for(const match of path.matchAll(/\/(?:\d+_)?([a-z]+)_area\/|_indoor_([a-z]+)/ig))hints.add(esc(match[1]||match[2]))
+  }
+  lines.push('| '+tileKey(cell.x,cell.z)+' | '+cell.terreno+' | '+cell.interiores+' | '+(cell.referencias.some(s=>/lightmap/i.test(s))?'Sim':'—')+' | '+(Array.from(hints).join(', ')||'—')+' |')
+ }
+ lines.push('','## Recursos com nomes de mapa e arquivos de mundo','');
+ for(const f of doc.arquivos.filter(f=>imagePattern.test(f.caminho)||/\.wld$/i.test(f.caminho))){
+  lines.push('- '+esc(f.caminho)+' · '+size(f.bytes)+' · '+esc(f.formato)+(f.imagemExibida?' · imagem aberta':''));
+  for(const t of f.texturas||[])lines.push('  - '+esc(t.nome)+' · '+t.largura+' × '+t.altura+' · '+esc(t.formato)+(t.aviso?' · '+esc(t.aviso):''))
+ }
+ const issues=doc.arquivos.filter(f=>f.erro||f.avisos?.length||f.formato==='Não reconhecido');
+ lines.push('','## Limites da leitura','',
+  nfmt(issues.length)+' arquivos com erros, avisos de leitura ou formato desconhecido. O diagnóstico JSON traz os resultados por caminho. O CRC32 não comprova a origem do pacote.','',
+  '## Como reproduzir e validar','',
+  '1. Abra o leitor de XAPK e selecione o mesmo pacote. Confira a versão e os componentes.',
+  '2. Em Mapa e cenário, selecione uma coordenada para consultar as referências. Se houver uma textura compatível, use a opção de salvar em PNG.',
+  '3. Salve Mapa-Unity.json para consultar os tipos de objeto e as amostras de transformação disponíveis.',
+  '4. Antes de montar uma cena, confira as relações entre objetos, escalas, colisões e texturas contra uma referência do jogo.',
+  '5. O leitor não executa partidas. A lógica de oponentes e a possibilidade de jogar sem servidor exigem verificação independente.'
+ );
+ return lines.join('\n')+'\n'
+}
+get('docSave').onclick=()=>{
+ if(diagnostic&&!busy)save(new Blob([markdownReport(diagnostic,report)],{type:'text/markdown;charset=utf-8'}),'Relatorio-Cenario.md')
+};
 
 let report=null,source=null,parts=[],busy=false;
 const append=(root,tag,content,cls='')=>{let el=document.createElement(tag);el.textContent=content;if(cls)el.className=cls;root.append(el);return el};

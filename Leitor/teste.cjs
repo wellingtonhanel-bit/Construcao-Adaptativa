@@ -63,6 +63,11 @@ async function main(){
   assert(map.arquivos.some(e=>e.compressao?.includes('LZ4')));
   assert(map.arquivos.some(e=>e.erro?.includes('CRC')));
   assert(!JSON.stringify(map).includes('private contents'));
+  const reading=page.waitForEvent('download');await page.click('#docSave');
+  const fileMd=await reading;assert.equal(fileMd.suggestedFilename(),'Relatorio-Cenario.md');
+  const md=fs.readFileSync(await fileMd.path(),'utf8');
+  assert.match(md,/x1_z2 \| 1 \| 1/);assert.match(md,/2\.4\.7/);assert.match(md,/Mesh · 4/);
+  assert(!md.includes('private contents'));
   assert.equal(map.setores.length,3);
   assert.equal(await page.locator('#grid .tile').count(),1);
   await page.locator('#grid .indoors').click();
