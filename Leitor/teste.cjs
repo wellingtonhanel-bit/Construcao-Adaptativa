@@ -50,11 +50,60 @@ async function main(){
   await page.locator('#file').setInputFiles(base+'stage.xapk');
   await page.waitForFunction(()=>!busy);
   console.log('Cenário',await page.locator('#phase').innerText(),await page.locator('#scanMsg').innerText());
+
+  const scene3d = await page.evaluate(()=>({
+   active:active3d?.name, count:models3d.length, info:get('meshMsg').textContent, points:surface3d?.positions?.length
+  }));
+  console.log('Leitura 3D',scene3d);
+  assert.equal(scene3d.count,12);assert.equal(scene3d.active,'TestSlope');assert.equal(scene3d.points,12);
+  await page.waitForFunction(()=>get('modelView').width>200,{},{timeout:4000});
+  const painted=await page.evaluate(()=>{
+   const c=get('modelView');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.filter((n,i)=>i%4===3&&n>0).length
+  });
+  assert(painted>500);
+  await page.click('#wire');assert.equal(await page.getAttribute('#wire','aria-pressed'),'true');
+  await page.click('#topView');
+  await page.locator('#modelView').press('ArrowLeft');
+  assert((await page.evaluate(()=>camera.spin))<0);
+  await page.click('#near');assert((await page.evaluate(()=>camera.zoom))>1);
+  const waitGlb=page.waitForEvent('download');await page.click('#glb');
+  const g=await waitGlb,bin=fs.readFileSync(await g.path());
+  assert.equal(g.suggestedFilename(),'TestSlope.glb');
+  assert.equal(bin.toString('ascii',0,4),'glTF');assert.equal(bin.readUInt32LE(4),2);assert.equal(bin.readUInt32LE(8),bin.length);
+  const headerSize=bin.readUInt32LE(12),model=JSON.parse(bin.toString('utf8',20,20+headerSize));
+  assert.equal(model.accessors[0].count,4);assert.deepEqual(model.accessors[0].min,[-1,0,-1]);
+  assert.equal(model.accessors[1].count,6);assert.equal(model.buffers[0].byteLength,72);
+  assert.equal(bin.readFloatLE(headerSize+28),1);
+  assert.deepEqual([...new Uint32Array(bin.buffer,bin.byteOffset+headerSize+28+48,6)],[0,1,2,1,3,2]);
+  await page.locator('#modelPick').selectOption({label:await page.locator('#modelPick option').filter({hasText:'PackedSlope'}).first().innerText()});
+  await page.waitForFunction(()=>!busy);
+  assert.equal(await page.evaluate(()=>active3d?.name),'PackedSlope');
+  assert.deepEqual(await page.evaluate(()=>[...surface3d.indices]),[0,2,1,1,2,3]);
+  const heightTest=await page.evaluate(()=>{
+   const a=new Uint8Array(32),d=view(a);d.setUint32(0,4,true);d.setUint16(6,32767,true);
+   d.setUint32(12,2,true);d.setUint32(16,2,true);
+   [2,5,3].forEach((val,i)=>d.setFloat32(20+4*i,val,true));
+   const leaf=(name,len,kids=[])=>({name,len,kids});
+   const schema=leaf('',-1,[leaf('m_Heightmap',-1,[
+    leaf('m_Heights',-1,[{arr:true,kids:[{},leaf('data',2)]}]),
+    leaf('m_Width',4),leaf('m_Height',4),leaf('m_Scale',12)])]);
+   const model=height2018(new Cursor(a,true),schema);
+   let refused=0;
+   for(const fn of [()=>height2018(new Cursor(a,true),null),()=>mesh2018(new Cursor(a,true),[]),()=>boundedMesh(new Float32Array(9),new Uint32Array([0,1,4]))])try{fn()}catch{refused++}
+   return [model.hi,model.indices.length,refused,halfNumber(0x3c00),halfNumber(0xc000)]
+  });
+  assert.deepEqual(heightTest,[[2,5,3],6,3,1,-2]);
+  await page.locator('#modelPick').selectOption({label:await page.locator('#modelPick option').filter({hasText:'BrokenMesh'}).first().innerText()});
+  await page.waitForFunction(()=>!busy);
+  assert.equal(await page.isVisible('#glb'),false);
+  assert.equal(await page.evaluate(()=>surface3d),null);
+  console.log('Testes 3D de vértices, índices, alturas, leitura parcial, rotação e exportação GLB passaram');
+
   const waitMap=page.waitForEvent('download');await page.click('#mapSave',{timeout:5000});
   const dlMap=await waitMap,map=JSON.parse(fs.readFileSync(await dlMap.path(),'utf8'));
   console.log('Objetos',map.objetos,'Formatos',map.formatos,'Diagnóstico',map.arquivos.map(e=>[e.caminho,e.erro,e.avisos,e.texturas]));
   assert.equal(dlMap.suggestedFilename(),'Mapa-Unity.json');
-  assert.equal(map.objetos.Mesh,4);assert.equal(map.objetos.Transform,4);
+  assert.equal(map.objetos.Mesh,12);assert.equal(map.objetos.Transform,4);
   assert.equal(map.objetos.Texture2D,4);assert.equal(map.objetos.GameObject,4);
   assert.equal(map.arquivos[0].serializados[0].transformacoesLocais[0].nome,'Example');
   assert.deepEqual(map.arquivos[0].serializados[0].transformacoesLocais[0].posicao,[12.5,6.25,-2]);
@@ -66,7 +115,7 @@ async function main(){
   const reading=page.waitForEvent('download');await page.click('#docSave');
   const fileMd=await reading;assert.equal(fileMd.suggestedFilename(),'Relatorio-Cenario.md');
   const md=fs.readFileSync(await fileMd.path(),'utf8');
-  assert.match(md,/x1_z2 \| 1 \| 1/);assert.match(md,/2\.4\.7/);assert.match(md,/Mesh · 4/);
+  assert.match(md,/x1_z2 \| 1 \| 1/);assert.match(md,/2\.4\.7/);assert.match(md,/Mesh · 12/);
   assert(!md.includes('private contents'));
   assert.equal(map.setores.length,3);
   assert.equal(await page.locator('#grid .tile').count(),1);
@@ -91,7 +140,7 @@ async function main(){
   await page.locator('#file').setInputFiles(base+'incompleto.xapk');
   await page.waitForFunction(()=>!busy);
   assert.equal(await page.locator('#art').isVisible(),false);
-  assert.equal(await page.locator('#grid button').count(),0);
+  assert.equal(await page.locator('#grid button').count(),0);assert.equal(await page.locator('#meshPanel').isVisible(),false);
   console.log('Cenário, grade, índice, LZMA, LZ4, transformações locais, textura e PNG validados');
 
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);

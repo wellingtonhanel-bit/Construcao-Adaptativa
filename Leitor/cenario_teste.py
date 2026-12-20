@@ -18,13 +18,36 @@ def aligned(data):
 def string(value):
     return aligned(le('I', len(value)) + value)
 
+
+def make_mesh(compressed=False):
+    def vector(n=0, data=b'', is_float=False):
+        b = le('I', n) + (le('ff', 2, -1) if is_float else b'')
+        return aligned(b + le('I', len(data)) + data) + le('Bxxx', 8 if n else 0)
+    name = string(b'PackedSlope' if compressed else b'TestSlope')
+    sub = le('7I', 1,0,6,0,0,0,4) + le('6f',0,.5,0,1,.5,1)
+    mesh = name + sub + bytes(28) + le('BBBBI',int(compressed),1,1,1,0)
+    ids = (0,2,1,1,2,3)
+    if not compressed:
+        mesh += le('I6H',12,*ids)
+        mesh += le('IIBBBBI',4,1,0,0,0,3,48)
+        mesh += le('12f',-1,0,-1,1,0,-1,-1,0,1,1,1,1)
+        mesh += vector(is_float=True)
+    else:
+        mesh += bytes(16)
+        mesh += vector(12,bytes([0,127,0,255,127,0,0,127,255,255,255,255]),True)
+    for f in [1,1,1,0,0,0,1,0]:
+        mesh += vector(is_float=f)
+    mesh += vector(6,bytes(ids)) if compressed else vector()
+    return mesh + bytes(4+24+4+8+8+12)
+
 def serialized():
     texture = (string(b'TestCard') + bytes(8) + le('5I', 2, 2, 16, 4, 1)
                + bytes(48) + le('I', 16) + bytes.fromhex('0000ffff ffffffff ff0000ff 00ff00ff'))
     obj = le('II', 0, 0) + string(b'Example')
     trs = le('Iq10fIIq', 0, 1, 0, 0, 0, 1, 12.5, 6.25, -2, 1, 1, 1, 0, 0, 0)
-    mesh = string(b'SampleMesh')
+    mesh = make_mesh()
     payloads = [(1, obj), (4, trs), (43, mesh), (28, texture)]
+    payloads += [(43,make_mesh(True)),(43,string(b'BrokenMesh'))]
     hdr = b'2018.4.8f1\0' + le('IBI', 13, 1, len(payloads))
     for cls, _ in payloads:
         hdr += le('IBh', cls, 0, -1) + bytes(16) + le('II', 1, 0) + bytes(24)

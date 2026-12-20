@@ -43,10 +43,15 @@ footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top
 #grid button:hover,#grid [aria-pressed=true]{outline:2px solid #ffdc98;outline-offset:-2px}
 .key{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:13px 0;color:#b5c7d6;font-size:12px}.key span:first-child{color:#93f8e3}.key span:nth-child(2){color:#b4d1ff}
 #find{margin:12px 0;background:#081620;color:white;padding:12px;border:1px solid #397079;border-radius:7px;font-size:16px;width:100%}#matches{max-height:300px;overflow:auto;overflow-wrap:anywhere;font-size:13px}#matches p{margin-bottom:5px}#result>details{padding:0 0 18px}
+#meshPanel{margin:20px 0;background:#0c1a26;border:1px solid #254459;padding:14px;border-radius:12px}
+#meshPanel h3{margin:0 0 8px}#meshPanel label{font-size:14px;color:#ccd7e4}
+#modelPick{display:block;width:100%;background:#122738;border:1px solid #346365;border-radius:8px;padding:12px;color:white;margin:5px 0;font-size:16px}
+#modelView{display:block;width:100%;aspect-ratio:100/62;border-radius:8px;background:radial-gradient(ellipse at 55% 40%,#19354477,transparent 80%),linear-gradient(#21324060 1px,transparent 1px),linear-gradient(90deg,#21324060 1px,transparent 1px),#07121b;background-size:auto,32px 32px,32px 32px,auto;touch-action:none;cursor:grab}
+#modelView:active{cursor:grabbing}#modelTools{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}#modelTools button{margin:0}#wire[aria-pressed=true]{background:#85f0d7;color:#10292e}#meshPath{font-size:11px;color:#92abba}#glb{width:100%}
 </style></head><body><main>
 <header><small>ARQUIVOS ANDROID</small><span class="tag">Leitura local</span></header>
 <h1>Leitor de XAPK</h1>
-<p class="lead">Explore setores de terreno, texturas e vídeos dentro do pacote. Tudo acontece neste aparelho, sem instalar o jogo.</p>
+<p class="lead">Inspecione modelos 3D, terrenos, texturas e vídeos dentro do pacote. Tudo acontece neste aparelho, sem instalar o jogo.</p>
 <label id="pick" for="file" role="button" tabindex="0">
 <svg viewBox="0 0 48 48" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="M6 14L24 4l18 10v20L24 44 6 34zM6 14l18 10 18-10M24 24v20M15 9l18 10v8"/></svg>
 <strong>Escolher XAPK ou APK</strong><span>Ou arraste o arquivo para cá</span>
@@ -65,6 +70,26 @@ footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top
 <button id="mapSave" disabled>Salvar Mapa-Unity.json</button>
 <p class="note">Inclui caminhos, tipos de objeto, amostras de posições locais e até 12 bytes iniciais de formatos desconhecidos. As imagens e os vídeos ficam no aparelho.</p>
 <button id="docSave" class="plain" hidden>Salvar relatório para leitura (.md)</button>
+<section id="meshPanel" hidden>
+<div class="top"><h3>Geometria 3D</h3><small>MODELO LOCAL</small></div>
+<label for="modelPick">Escolha um recurso listado pelo pacote</label>
+<select id="modelPick"></select>
+<p class="note" id="meshMsg" role="status"></p>
+<div id="viewWrap" hidden>
+<canvas id="modelView" aria-label="Superfície em três dimensões. Arraste ou use as setas para girar." tabindex="0"></canvas>
+<div id="modelTools">
+<button class="plain" id="near" aria-label="Aproximar">+</button>
+<button class="plain" id="far" aria-label="Afastar">−</button>
+<button class="plain" id="topView">Vista superior</button>
+<button class="plain" id="wire" aria-pressed="false">Triângulos</button>
+<button class="plain" id="resetView">Centralizar</button>
+</div>
+<p class="note">Arraste para girar. Use a roda do mouse para ampliar e Shift ao arrastar para mover.</p>
+<p class="note"><span id="meshKind"></span> A prévia usa cores de altura. O GLB contém a geometria local, sem materiais e sem posicionamento no mundo.</p>
+<button id="glb">Salvar modelo 3D (.glb)</button>
+<pre id="meshPath"></pre>
+</div>
+</section>
 <section id="atlas" hidden><h3>Setores por coordenada</h3>
 <p class="note">Selecione uma célula para conferir os arquivos. Esta grade segue os nomes dos recursos. A escala, a orientação no jogo e o relevo ainda precisam de confirmação.</p>
 <div id="grid"></div>
@@ -422,16 +447,352 @@ function texData(r,nodes,info,images){
   if(images.length<12)images.push({w,h,fmt,data,t})
  }catch(e){t.aviso='Dados de imagem indisponíveis • '+e.message}
 }
-function serialized(node,nodes,info,images){
+
+// Static surface data only. Never guess missing coordinates or resolve external paths on disk.
+const maxV=540000,maxI=3200000;
+function boundedMesh(positions,indices){
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ check(positions.length>=9&&positions.length%3===0&&indices.length>=3&&indices.length%3===0,'Sem triângulos completos');
+ for(let k=0;k<positions.length;k++){
+  const x=positions[k],a=k%3;check(Number.isFinite(x)&&Math.abs(x)<1e7,'Posição inválida');
+  lo[a]=Math.min(lo[a],x);hi[a]=Math.max(hi[a],x)
+ }
+ const v=positions.length/3;
+ let valid=false;
+ for(let i=0;i<indices.length;i+=3){
+  const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+  check(a<v*3&&b<v*3&&c<v*3,'Índice de vértice fora da malha');
+  if(valid)continue;
+  const x=positions[b]-positions[a],y=positions[b+1]-positions[a+1],z=positions[b+2]-positions[a+2],
+        X=positions[c]-positions[a],Y=positions[c+1]-positions[a+1],Z=positions[c+2]-positions[a+2];
+  valid=Math.hypot(y*Z-z*Y,z*X-x*Z,x*Y-y*X)>1e-15
+ }
+ check(valid,'Malha sem área');return {positions,indices,lo,hi}
+}
+function halfNumber(v){
+ const exponent=(v>>10)&31,frac=v&1023;
+ if(exponent===31)return NaN;
+ return (v&32768?-1:1)*(exponent?(1024+frac)*2**(exponent-25):frac*2**-24)
+}
+function floatValue(r){let n=r.v.getFloat32(r.i,r.le);r.i+=4;check(Number.isFinite(n),'Escala inválida');return n}
+function packedField(q,isFloat){
+ const count=q.int(),range=isFloat?floatValue(q):0,start=isFloat?floatValue(q):0,raw=q.take(q.int());
+ q.align();const width=q.byte();q.align();
+ return {count,range,start,raw,width}
+}
+function expandField(field,asFloat,max){
+ let {count,range,start,raw,width}=field;
+ check(count>0&&count<=max&&width>0&&width<=32&&count*width<=raw.length*8,'Vetor compactado fora dos limites');
+ const out=asFloat?new Float32Array(count):new Uint32Array(count),base=2**width;
+ let acc=0,mul=1,p=0;
+ for(let i=0;i<count;i++){
+  while(mul<base){acc+=mul*raw[p++];mul*=256}
+  const v=acc%base;acc=(acc-v)/base;mul/=base;
+  out[i]=asFloat?start+range*(v/(base-1)):v
+ }
+ return out
+}
+function mesh2018(q,nodes){
+ const groups=[];let sum=0;
+ for(let n=q.count(4096);n--;){
+  const start=q.int(),count=q.int(),mode=q.int(),base=q.int();
+  q.skip(32);check(mode===0&&count%3===0,'Topologia diferente de triângulos');
+  sum+=count;check(sum<=maxI,'Malha grande demais para prévia');
+  groups.push({start,count,base})
+ }
+ check(sum>0,'Sem submalhas utilizáveis');
+ q.skip(40*q.count(500000));q.skip(12*q.count(65536));
+ for(let n=q.count(65536);n--;){q.name();q.skip(12)}
+ q.skip(4*q.count(65536));q.skip(q.count(32768)*64);q.skip(q.count(32768)*4+4);
+ const compression=q.byte();check(compression<=3,'Compressão de malha desconhecida');q.skip(3);
+ const bytesPerIndex=q.count(1)===0?2:4,ib=q.take(q.count(maxI*4));q.align();
+ const vCount=q.count(maxV),layout=[],strides=new Array(16).fill(0);
+ for(let n=q.count(32);n--;){
+  const stream=q.byte(),at=q.byte(),fmt=q.byte(),dim=q.byte()&15;
+  layout.push({stream,at,fmt,dim});
+  if(!dim)continue;
+  const size=[4,2,1,1,1,2,2,1,1,2,2,4,4][fmt];
+  check(size&&dim<=4&&stream<16,'Canal de vértices inválido');
+  strides[stream]=Math.max(strides[stream],at+size*dim)
+ }
+ let vb=q.take(q.count(32*MiB));q.align();
+ const packedPos=packedField(q,true);
+ for(const isFloat of [true,true,true,false,false,false,true,false])packedField(q,isFloat);
+ const packedIndex=packedField(q,false);q.skip(4);
+ let positions;
+ if(packedPos.count){
+  positions=expandField(packedPos,true,maxV*3);
+  check(positions.length%3===0,'Coordenadas compactadas incompletas')
+ }else{
+  check(vCount>=3&&layout.length,'Malha sem posições');
+  if(!vb.length){
+   q.skip(28);for(let i=0;i<2;i++){q.skip(q.int());q.align()} q.skip(8);q.align();
+   const at=q.int(),len=q.int(),path=q.name().split('/').pop();
+   const files=nodes.filter(x=>x.path.split('/').pop()===path&&path);
+   check(files.length===1,'Buffer de vértices externo indisponível');vb=fit(files[0].data,at,len)
+  }
+  const {stream,at,fmt,dim}=layout[0],stride=strides[stream];
+  check(dim>=3&&(fmt===0||fmt===1)&&stride>0,'Formato das posições indisponível');
+  let start=at;for(let i=0;i<stream;i++)start+=Math.ceil(strides[i]*vCount/16)*16;
+  const d=view(vb),step=fmt===1?2:4;
+  check(start+stride*(vCount-1)+step*3<=vb.length,'Buffer de vértices truncado');
+  positions=new Float32Array(3*vCount);
+  for(let i=0;i<vCount;i++)for(let j=0;j<3;j++){
+   const s=start+i*stride+j*step;
+   positions[i*3+j]=fmt===0?d.getFloat32(s,q.le):halfNumber(d.getUint16(s,q.le))
+  }
+ }
+ const unpacked=packedIndex.count?expandField(packedIndex,false,maxI):null;
+ const iv=view(ib),indices=new Uint32Array(sum);
+ let cursor=0;
+ for(const g of groups){
+  const start=g.start/bytesPerIndex;
+  check(Number.isInteger(start)&&start+g.count<=(unpacked?unpacked.length:ib.length/bytesPerIndex),'Submalha fora dos índices');
+  for(let i=start;i<start+g.count;i++){
+   const raw=unpacked?unpacked[i]:bytesPerIndex===2?iv.getUint16(i*2,q.le):iv.getUint32(i*4,q.le);
+   const index=raw+g.base;
+   check(index<positions.length/3,'Índice de vértice inexistente');indices[cursor++]=index
+  }
+ }
+ const surface=boundedMesh(positions,indices);
+ surface.method=packedPos.count?'Mesh · posições compactadas':'Mesh · posições e índices';
+ return surface
+}
+// Small TypeTree walker for TerrainData. Accept only named height fields from a full schema.
+function heightSchema(raw,words,le,step){
+ const data=view(raw),stack=[];let root;
+ for(let p=0;p<raw.length;p+=step){
+  const depth=raw[p+2],namePos=data.getUint32(p+8,le);
+  let name='';if(namePos<words.length){
+   const v=words.subarray(namePos,namePos+100),end=v.indexOf(0);
+   if(end>0)name=utf.decode(v.subarray(0,end))
+  }
+  const node={name,len:data.getInt32(p+12,le),arr:!!(raw[p+3]&1),pad:!!(data.getUint32(p+20,le)&0x4000),kids:[]};
+  if(depth>48||depth>stack.length)return null;
+  if(depth===0)root=node;else stack[depth-1].kids.push(node);
+  stack.length=depth;stack.push(node)
+ }
+ return root
+}
+function height2018(q,root){
+ check(root?.kids.some(x=>x.name==='m_Heightmap'),'Sem esquema de alturas reconhecido');
+ q.i=0;let work=350000,heights=null,w=0,h=0,scale;
+ function walk(field,collect=false){
+  check(--work>=0,'Estrutura de terreno muito extensa');
+  const capture=collect||field.name==='m_Heightmap';
+  if(capture&&field.name==='m_Heights'){
+   check(field.kids[0]?.arr&&field.kids[0]?.kids[1]?.len===2,'Alturas em formato não reconhecido');
+   heights=view(q.take(q.count(maxV)*2));q.align()
+  }else if(capture&&field.name==='m_Resolution'&&field.len===4){w=h=q.int()}
+  else if(capture&&field.name==='m_Width'&&field.len===4)w=q.int();
+  else if(capture&&field.name==='m_Height'&&field.len===4)h=q.int();
+  else if(capture&&field.name==='m_Scale'&&field.len===12)scale=[floatValue(q),floatValue(q),floatValue(q)];
+  else if(field.len>=0)q.skip(field.len);
+  else if(field.arr){
+   const n=q.count(16777216),item=field.kids[1];check(item,'Vetor sem tipo');
+   if(item.len>=0&&!item.pad)q.skip(n*item.len);
+   else for(let i=0;i<n;i++)walk(item)
+  }else{
+   check(field.kids.length,'Campo de tamanho desconhecido');
+   for(const child of field.kids)walk(child,capture)
+  }
+  if(field.pad)q.align()
+ }
+ walk(root);
+ check(heights&&w>=2&&h>=2&&w*h*2===heights.byteLength&&scale?.every(x=>x>0),'Alturas ou escala incompletas');
+ const positions=new Float32Array(w*h*3),indices=new Uint32Array((w-1)*(h-1)*6);
+ let j=0;
+ for(let z=0;z<h;z++)for(let x=0;x<w;x++){
+  const i=z*w+x,v=heights.getInt16(i*2,q.le);check(v>=0,'Altura fora da faixa');
+  positions[i*3]=x*scale[0];positions[i*3+1]=scale[1]*v/32767;positions[i*3+2]=z*scale[2];
+  if(x+1<w&&z+1<h){indices[j++]=i;indices[j++]=i+w;indices[j++]=i+1;indices[j++]=i+1;indices[j++]=i+w;indices[j++]=i+w+1}
+ }
+ return {...boundedMesh(positions,indices),method:'TerrainData · superfície calculada a partir das alturas',resolution:[w,h]}
+}
+
+function exportGlb(model,name){
+ const positions=model.positions.slice(),indices=model.indices.slice();
+ // Change handedness for glTF, preserving local dimensions and face orientation.
+ const min=model.lo.slice(),max=model.hi.slice();
+ min[0]=-model.hi[0];max[0]=-model.lo[0];
+ for(let i=0;i<positions.length;i+=3)positions[i]=-positions[i];
+ for(let i=0;i<indices.length;i+=3){const b=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=b}
+ const off=positions.byteLength,n=off+indices.byteLength;
+ const desc={asset:{version:'2.0',generator:'Leitor local de XAPK'},scene:0,scenes:[{nodes:[0]}],
+  nodes:[{name,mesh:0}],meshes:[{name,primitives:[{attributes:{POSITION:0},indices:1,mode:4}],extras:{fonte:model.method}}],
+  accessors:[{bufferView:0,componentType:5126,count:positions.length/3,type:'VEC3',min,max},
+   {bufferView:1,componentType:5125,count:indices.length,type:'SCALAR'}],
+  bufferViews:[{buffer:0,byteLength:off,target:34962},{buffer:0,byteOffset:off,byteLength:indices.byteLength,target:34963}],
+  buffers:[{byteLength:n}]};
+ const json=new TextEncoder().encode(JSON.stringify(desc)),size=Math.ceil(json.length/4)*4;
+ const prefix=new Uint8Array(20+size+8),u=view(prefix);
+ for(const [i,num] of [[0,0x46546c67],[4,2],[8,prefix.length+n],[12,size],[16,0x4e4f534a],[20+size,n],[24+size,0x004e4942]])u.setUint32(i,num,true);
+ prefix.fill(32,20,20+size);prefix.set(json,20);
+ return new Blob([prefix,positions,indices],{type:'model/gltf-binary'})
+}
+let models3d=[],surface3d=null,active3d=null,projected=null,frame=0;
+const camera={spin:0.64,tilt:0.57,zoom:1,dx:0,dy:0,wire:false};
+const stage=get('modelView');
+function reset3d(){
+ models3d=[];active3d=null;surface3d=null;projected=null;
+ if(frame)cancelAnimationFrame(frame);frame=0;
+ get('meshPanel').hidden=true;get('viewWrap').hidden=true;get('modelPick').replaceChildren();
+ stage.width=1;stage.height=1;set('meshMsg','')
+}
+function inspectModel(record,origin,node,raw,little,tree,nodes,task){
+ const key=node.path+'#'+origin.id;
+ if(task.retrieve&&task.retrieve!==key)return;
+ if(task.retrieve){
+  try{
+   const r=new Cursor(raw,little);r.name();
+   task.value=origin.k===43?mesh2018(r,nodes):height2018(r,tree)
+  }catch(err){task.failure=clean(err.message)}
+  return
+ }
+ if(!task.source||models3d.length>=2500)return;
+ const name=record.nome||safeName(task.source.entry.path),path=task.source.entry.path;
+ const index=models3d.length;
+ models3d.push({key,source:task.source,name,path,record,index});
+ record.id=origin.id;record.indiceNaLista=index+1
+}
+function prepareModelMenu(){
+ if(!models3d.length)return;
+ get('meshPanel').hidden=false;
+ const select=get('modelPick');
+ const sorted=models3d.slice().sort((a,b)=>Number(tilePattern.test(b.path))-Number(tilePattern.test(a.path))||b.record.bytes-a.record.bytes);
+ for(const m of sorted){
+  const option=append(select,'option',(m.index+1)+' · '+m.name+' · '+safeName(m.path));
+  option.value=m.index
+ }
+ return sorted
+}
+async function openModel(m){
+ surface3d=null;active3d=null;projected=null;get('viewWrap').hidden=true;
+ get('modelPick').value=m.index;
+ set('meshMsg','Lendo os vértices e os índices…');
+ try{
+  const source=m.source,blob=await unpack(source.blob,source.entry,32*MiB);
+  const task={remaining:32*MiB,retrieve:m.key};
+  inspectAsset(await bytes(blob),{},task,null);
+  const s=task.value;check(s,task.failure||'Não foi possível resolver os dados desta malha');
+  m.record.geometria={metodo:s.method,vertices:s.positions.length/3,triangulos:s.indices.length/3,min:s.lo,max:s.hi,resolucao:s.resolution};
+  delete m.record.erroDeGeometria;
+  surface3d=s;active3d=m;projected=new Float32Array(s.positions.length);
+  get('viewWrap').hidden=false;
+  set('meshMsg',s.method+' · '+nfmt(s.positions.length/3)+' vértices · '+nfmt(s.indices.length/3)+' triângulos');
+  set('meshPath',m.path);set('meshKind',s.resolution?'Alturas lidas do arquivo. A triangulação foi feita pelo leitor.':'Índices e vértices lidos do arquivo.');
+  centerView();return true
+ }catch(err){
+  m.record.erroDeGeometria=clean(err.message);
+  set('meshMsg','Este recurso não pôde ser exibido. '+clean(err.message)+'. Selecione outro item.');return false
+ }
+}
+async function initialModel(){
+ const sorted=prepareModelMenu();
+ if(!sorted)return;
+ const trials=sorted.slice(0,4);
+ const other=sorted.find(m=>!tilePattern.test(m.path));if(other&&!trials.includes(other))trials.push(other);
+ for(const m of trials)if(await openModel(m))return;
+}
+async function chooseModel(value){
+ if(busy)return;
+ const item=models3d[Number(value)];if(!item)return;
+ setBusy(true);
+ try{await openModel(item)}finally{setBusy(false)}
+}
+function centerView(flat=false){
+ Object.assign(camera,{spin:flat?0:0.64,tilt:flat?Math.PI/2:0.57,zoom:1,dx:0,dy:0});
+ queueDraw()
+}
+function queueDraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paintMesh()})}
+// Orthographic triangle rasterizer. Uses a depth buffer and needs no network or GPU extensions.
+function paintMesh(){
+ if(!surface3d)return;
+ const {positions:p,indices:idx,lo,hi}=surface3d,cam=camera;
+ const w=Math.min(1100,Math.max(420,Math.round((stage.clientWidth||650)*Math.min(devicePixelRatio||1,1.6)))),h=Math.round(w*.62);
+ if(stage.width!==w||stage.height!==h){stage.width=w;stage.height=h}
+ const ctx=stage.getContext('2d'),image=ctx.createImageData(w,h),depth=new Float32Array(w*h).fill(-Infinity),rgba=image.data;
+ const span=hi.map((x,i)=>x-lo[i]),mid=hi.map((x,i)=>(x+lo[i])*.5);
+ const sc=h*.89/Math.max(1e-7,Math.hypot(...span))*cam.zoom;
+ const co=Math.cos(cam.spin),si=Math.sin(cam.spin),ca=Math.cos(cam.tilt),sa=Math.sin(cam.tilt),v=projected;
+ for(let i=0;i<p.length;i+=3){
+  const x=p[i]-mid[0],y=p[i+1]-mid[1],z=p[i+2]-mid[2],back=z*co+x*si;
+  v[i]=w*(.5+cam.dx)+sc*(co*x-si*z);
+  v[i+1]=h*(.5+cam.dy)-sc*(ca*y+sa*back);
+  v[i+2]=sc*(sa*y-ca*back)
+ }
+ const sy=span[1]||1;let drawCount=0;
+ for(let j=0;j<idx.length;j+=3){
+  const a=3*idx[j],b=3*idx[j+1],c=3*idx[j+2],
+    ax=v[a],ay=v[a+1],az=v[a+2],bx=v[b],by=v[b+1],cx=v[c],cy=v[c+1],
+    ux=bx-ax,uy=by-ay,uz=v[b+2]-az,vx=cx-ax,vy=cy-ay,vz=v[c+2]-az,
+    den=ux*vy-uy*vx;
+  if(Math.abs(den)<1e-6)continue;
+  const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),
+    y0=Math.max(0,Math.floor(Math.min(ay,by,cy))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy)));
+  if(x1<x0||y1<y0)continue;
+  if((drawCount+=(x1-x0+1)*(y1-y0+1))>65000000){set('meshKind','Limite de exibição atingido. A prévia pode estar incompleta.');break}
+  const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=den,
+    dot=Math.sign(den)*(-.33*nx-.62*ny+.7*nz)/Math.sqrt(nx*nx+ny*ny+nz*nz);
+  const light=.45+.60*Math.max(0,dot),t=((p[a+1]+p[b+1]+p[c+1])/3-lo[1])/sy;
+  const R=light*(68+155*t),G=light*(158+55*t),B=light*(175+15*t);
+  const q=1/den,th1=.68*Math.hypot(vx,vy)*Math.abs(q),th2=.68*Math.hypot(ux,uy)*Math.abs(q),th3=.68*Math.hypot(cx-bx,cy-by)*Math.abs(q);
+  for(let y=y0;y<=y1;y++){
+   let s=((x0+.5-ax)*vy-(y+.5-ay)*vx)*q,r=((y+.5-ay)*ux-(x0+.5-ax)*uy)*q;
+   for(let x=x0,f=y*w+x0;x<=x1;x++,f++,s+=vy*q,r-=uy*q){
+    if(s<0||r<0||s+r>1)continue;
+    const z=az+s*uz+r*vz;if(z<=depth[f])continue;
+    depth[f]=z;
+    const k=f*4,l=cam.wire&&(s<th1||r<th2||1-s-r<th3)?.31:1;
+    rgba[k]=R*l;rgba[k+1]=G*l;rgba[k+2]=B*l;rgba[k+3]=255
+   }
+  }
+ }
+ ctx.putImageData(image,0,0)
+}
+let motion=null;
+stage.onpointerdown=e=>{if(!surface3d)return;stage.setPointerCapture(e.pointerId);motion={x:e.clientX,y:e.clientY,id:e.pointerId,pan:e.shiftKey||e.button===2}};
+stage.onpointermove=e=>{
+ if(!motion||motion.id!==e.pointerId)return;
+ const x=e.clientX-motion.x,y=e.clientY-motion.y;motion.x=e.clientX;motion.y=e.clientY;
+ if(motion.pan){camera.dx+=x/stage.clientWidth;camera.dy+=y/stage.clientHeight}
+ else{camera.spin+=x*.009;camera.tilt=Math.max(-1.57,Math.min(1.57,camera.tilt+y*.009))}
+ queueDraw()
+};
+stage.onlostpointercapture=()=>motion=null;stage.oncontextmenu=e=>e.preventDefault();
+function zoomMesh(n){camera.zoom=Math.max(.2,Math.min(14,camera.zoom*n));queueDraw()}
+stage.onwheel=e=>{e.preventDefault();zoomMesh(e.deltaY<0?1.12:.89)};
+stage.onkeydown=e=>{
+ if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+  e.preventDefault();
+  camera.spin+=e.key==='ArrowLeft'?-.1:e.key==='ArrowRight'?.1:0;
+  camera.tilt=Math.min(1.57,Math.max(-1.57,camera.tilt+(e.key==='ArrowUp'?.1:e.key==='ArrowDown'?-.1:0)));queueDraw()
+ }
+};
+get('topView').onclick=()=>centerView(true);get('resetView').onclick=()=>centerView();
+get('near').onclick=()=>zoomMesh(1.25);get('far').onclick=()=>zoomMesh(.8);
+get('wire').onclick=()=>{camera.wire=!camera.wire;get('wire').setAttribute('aria-pressed',String(camera.wire));queueDraw()};
+get('modelPick').onchange=e=>chooseModel(e.target.value);
+get('glb').onclick=()=>{
+ if(!active3d||!surface3d||busy)return;
+ save(exportGlb(surface3d,active3d.name),safeName(active3d.name)+'.glb')
+};
+window.addEventListener('resize',queueDraw);
+
+function serialized(node,nodes,info,images,task){
  const buf=node.data,r=new Cursor(buf);
  let meta=r.int(),end=r.int(),ver=r.int(),start=r.int(),little=r.byte()===0;
  check(end===buf.length&&ver>=17&&ver<=21&&start>=20&&meta<=start,'Arquivo serializado incompatível');
  r.skip(3);r.le=little;
  const engine=r.z();check(/^\d+\.\d+\.\d+/.test(engine),'Versão não reconhecida');
- r.skip(4);let types=[],tree=r.byte();
+ r.skip(4);let types=[],trees=[],tree=r.byte();
  for(let n=r.count(4096);n--;){
   const id=r.int();types.push(id);r.skip(3+(id===114?16:0)+16);
-  if(tree){let rows=r.count(100000),len=r.int();r.skip(rows*(ver>=19?32:24)+len)}
+  if(tree){
+   const rows=r.count(100000),len=r.int(),step=ver>=19?32:24;
+   const raw=r.take(rows*step),words=r.take(len);
+   if(id===156&&rows<=5000)trees[types.length-1]=heightSchema(raw,words,little,step)
+  }
   if(ver>=21)r.skip(r.count(16384)*4)
  }
  const count=r.count(60000),objects=[],names=new Map(),classes={};
@@ -440,7 +801,7 @@ function serialized(node,nodes,info,images){
   check(index<types.length&&at+sz<=end,'Registro de objeto inválido');
   let k=types[index],key=kinds[k]||('Classe '+k);
   classes[key]=(classes[key]||0)+1;
-  if([1,4,28,43,49,156,238].includes(k))objects.push({id,k,at,sz})
+  if([1,4,28,43,49,156,238].includes(k))objects.push({id,k,at,sz,index})
  }
  check(r.i<=start,'Índice de objetos fora do arquivo');
  const obj={versao:engine,estrutura:ver,classes,arvoreDeTipos:!!tree};
@@ -458,7 +819,10 @@ function serialized(node,nodes,info,images){
     if(parentFile===0&&Math.abs(Math.hypot(...rot)-1)<0.02)coords.push({ref,pos,rot,scale,parent,id:o.id})
    }
    if(o.k===28&&(info.texturas?.length||0)<32)texData(q,nodes,info,images);
-   if([43,49,156,238].includes(o.k)&&models.length<32)models.push({tipo:kinds[o.k],nome:q.name(),bytes:o.sz})
+   if([43,49,156,238].includes(o.k)&&models.length<120){
+    const model={tipo:kinds[o.k],nome:q.name(),bytes:o.sz};models.push(model);
+    if(o.k===43||o.k===156)inspectModel(model,o,node,q.a,little,trees[o.index],nodes,task)
+   }
   }catch{obj.objetosParciais=(obj.objetosParciais||0)+1}
  }
  if(models.length)obj.recursos=models;
@@ -484,7 +848,7 @@ function inspectAsset(buf,info,budget,images){
  for(const node of nodes){
   if(/\.(?:resS|resource)$/i.test(node.path))continue;
   if(!(node.flag&4)&&!(node.data.length>=20&&view(node.data).getUint32(4)===node.data.length))continue;
-  try{serialized(node,nodes,info,images)}catch(e){(info.avisos??=[]).push(clean(e.message))}
+  try{serialized(node,nodes,info,images,budget)}catch(e){(info.avisos??=[]).push(clean(e.message))}
  }
 }
 function pixels(img){
@@ -610,6 +974,11 @@ function sectors(list){
 function selectCell(c,button){
  for(const x of get('grid').querySelectorAll('button'))x.setAttribute('aria-pressed',String(button===x));
  const el=get('sector');el.replaceChildren();
+ const picks=models3d.filter(m=>c.refs.includes(m.source));
+ if(picks.length){
+  const btn=append(el,'button','Inspecionar em 3D','plain');
+  btn.onclick=async()=>{await chooseModel(picks[0].index);get('meshPanel').scrollIntoView({block:'center'})}
+ }
  append(el,'strong',c.key+' · '+c.refs.length+' referência(s)');
  for(const r of c.refs.slice(0,50))append(el,'div',r.entry.path.split('/').slice(-2).join('/')+' · '+size(r.entry.size));
  el.scrollTop=0
@@ -642,6 +1011,7 @@ function drawSectors(cells){
 
 let localFiles=[],diagnostic=null,mediaURL=null,artName='textura';
 function clearLocal(){
+ reset3d();
  let video=get('player');video.onerror=null;video.pause();video.removeAttribute('src');video.load();video.hidden=true;
  if(mediaURL)URL.revokeObjectURL(mediaURL);
  mediaURL=null;localFiles=[];diagnostic=null;
@@ -726,22 +1096,25 @@ async function analyzeMap(){
    check(entry.size<=remaining&&entry.size<=32*MiB,'Excede o limite de leitura do cenário');remaining-=entry.size;
    const b=await unpack(f.blob,entry,32*MiB);info.crc32='conferido';examined++;
    let images=imagePattern.test(s)&&get('picture').hidden?[]:null;
-   inspectAsset(await bytes(b),info,budget,images);
+   budget.source=f;inspectAsset(await bytes(b),info,budget,images);
    if(images?.length)showImage(images,info);
    if(info.serializados?.some(x=>x.classes.Mesh||x.classes.TerrainData))files3d++;
    for(const obj of info.serializados||[])for(const [k,v] of Object.entries(obj.classes))types[k]=(types[k]||0)+v
   }catch(e){info.erro=clean(e.message);failed++}
   const kind=info.formato||'Sem leitura';found[kind]=(found[kind]||0)+1
  }
+ if(models3d.length){progress('Validando superfícies 3D…',99);await initialModel()}
+ if(models3d.length)drawSectors(cells);
  const over=all.length-chosen.length;
  set('sceneTag',tiles?tiles+' setores com terreno':'Dados locais');
  let lines=[nfmt(examined)+' arquivos conferidos por CRC32. '+nfmt(files3d)+' com malha ou dados de terreno identificados.'];
  if(failed||over)lines.push((failed+over)+' arquivo(s) com erro ou fora dos limites de leitura.');
  if(get('picture').hidden)lines.push(all.some(x=>imagePattern.test(x.entry.path))?'A textura candidata não pôde ser exibida. Consulte os formatos no diagnóstico.':'Nenhuma textura de mapa identificada pelo nome.');
+ if(!models3d.length)lines.push('Nenhuma superfície compatível foi identificada para visualização.');
  set('scanMsg',lines.join('\n'));
  const describe=obj=>Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' · '+nfmt(v)).join('\n');
  set('totals','Arquivos por formato\n'+(describe(found)||'Sem candidatos')+'\n\nObjetos identificados\n'+(describe(types)||'Nenhum tipo confirmado'));
- diagnostic={formatoRelatorio:'mapa-2',pacote:report.manifestoXapk?.pacote||report.componentes.find(c=>c.android)?.android.pacote,versao:report.manifestoXapk?.versao||report.componentes.find(c=>c.android)?.android.versao,
+ diagnostic={formatoRelatorio:'mapa-3',pacote:report.manifestoXapk?.pacote||report.componentes.find(c=>c.android)?.android.pacote,versao:report.manifestoXapk?.versao||report.componentes.find(c=>c.android)?.android.versao,
   criterio:'Coordenadas extraídas dos nomes de arquivo. Posições locais seguem a hierarquia de cada objeto. A grade não comprova escala, orientação ou limites jogáveis. Contagens de classes limitadas aos dados abertos.',
   setores:cells.map(c=>({x:c.x,z:c.z,terreno:c.terrain,interiores:c.inside,referencias:c.refs.slice(0,60).map(t=>t.entry.path)})),
   candidatos:all.length,foraDoLimite:over,crcConferido:examined,formatos:found,objetos:types,comGeometria:files3d,arquivos:details};
@@ -791,6 +1164,12 @@ function markdownReport(doc,pack){
  for(const f of doc.arquivos.filter(f=>imagePattern.test(f.caminho)||/\.wld$/i.test(f.caminho))){
   lines.push('- '+esc(f.caminho)+' · '+size(f.bytes)+' · '+esc(f.formato)+(f.imagemExibida?' · imagem aberta':''));
   for(const t of f.texturas||[])lines.push('  - '+esc(t.nome)+' · '+t.largura+' × '+t.altura+' · '+esc(t.formato)+(t.aviso?' · '+esc(t.aviso):''))
+ }
+ const meshes=doc.arquivos.flatMap(f=>(f.serializados||[]).flatMap(node=>node.recursos||[])).filter(m=>m.geometria);
+ if(meshes.length){
+  lines.push('','## Superfícies exibidas','',
+   'A prévia usa cores de altura. A exportação GLB contém uma superfície em coordenadas locais. Para TerrainData, o leitor cria triângulos a partir da grade de alturas.','');
+  for(const m of meshes)lines.push('- '+esc(m.nome)+' · '+nfmt(m.geometria.vertices)+' vértices · '+nfmt(m.geometria.triangulos)+' triângulos')
  }
  const issues=doc.arquivos.filter(f=>f.erro||f.avisos?.length||f.formato==='Não reconhecido');
  lines.push('','## Limites da leitura','',
@@ -863,7 +1242,7 @@ function display(){
  set('warnings',report.avisos.join('\n'));get('warnings').hidden=!report.avisos.length;
  get('result').hidden=false
 }
-function setBusy(v){busy=v;get('file').disabled=v;get('download').disabled=v;get('pick').classList.toggle('busy',v)}
+function setBusy(v){busy=v;get('modelPick').disabled=v;get('file').disabled=v;get('download').disabled=v;get('pick').classList.toggle('busy',v)}
 async function inspect(file){
  if(!file||busy)return;
  clearLocal();source=file;report=null;parts=[];setBusy(true);get('result').hidden=true;
