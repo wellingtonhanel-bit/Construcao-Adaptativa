@@ -88,6 +88,8 @@ with ZipFile(root/'stage.obb','w') as archive:
     archive.writestr('assets/terrain/terrain_x2_z2',bundle(0))
     archive.writestr('assets/buildingindoors/x1_z2_room',b'unknown data'+b'private contents')
     archive.writestr('assets/chunk.wld',b'UnityFS\0bad')
+    archive.writestr('assets/sceneobject/vehicles/item',b'example')
+    archive.writestr('assets/sceneobject/outdoors/single/asset',b'example')
     archive.writestr('assets/source.mp4',b'invalid content')
     archive.writestr('assets/bin/Data/level8',serialized())
     archive.writestr('assets/illumination/terrain_x1_z3_final',b'ilum')

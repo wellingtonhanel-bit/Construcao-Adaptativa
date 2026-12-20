@@ -51,6 +51,15 @@ async function main(){
   await page.waitForFunction(()=>!busy);
   console.log('Cenário',await page.locator('#phase').innerText(),await page.locator('#scanMsg').innerText());
 
+  assert.equal(await page.locator('#texPick option').count(),5);
+  await page.selectOption('#texPick','1');
+  await page.waitForFunction(()=>!busy);
+  assert.equal(await page.locator('#picture').isVisible(),true);
+  assert.match(await page.locator('#texMsg').innerText(),/level8/);
+  await page.selectOption('#texPick','0');
+  await page.waitForFunction(()=>!busy);
+  assert.match(await page.locator('#texMsg').innerText(),/worldmap/);
+  console.log('Texturas selecionadas a partir de dois arquivos em memória');
   const scene3d = await page.evaluate(()=>({
    active:active3d?.name, count:models3d.length, info:get('meshMsg').textContent, points:surface3d?.positions?.length
   }));
@@ -117,6 +126,8 @@ async function main(){
   const md=fs.readFileSync(await fileMd.path(),'utf8');
   assert.match(md,/x1_z2 \| 1 \| 1/);assert.match(md,/2\.4\.7/);assert.match(md,/Mesh · 12/);
   assert(!md.includes('private contents'));
+  assert(map.arquivos.some(x=>x.caminho.endsWith('vehicles/item')));
+  assert(map.arquivos.some(x=>x.caminho.endsWith('outdoors/single/asset')));
   assert.equal(map.setores.length,3);
   assert.equal(await page.locator('#grid .tile').count(),1);
   await page.locator('#grid .indoors').click();

@@ -45,7 +45,7 @@ footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top
 #find{margin:12px 0;background:#081620;color:white;padding:12px;border:1px solid #397079;border-radius:7px;font-size:16px;width:100%}#matches{max-height:300px;overflow:auto;overflow-wrap:anywhere;font-size:13px}#matches p{margin-bottom:5px}#result>details{padding:0 0 18px}
 #meshPanel{margin:20px 0;background:#0c1a26;border:1px solid #254459;padding:14px;border-radius:12px}
 #meshPanel h3{margin:0 0 8px}#meshPanel label{font-size:14px;color:#ccd7e4}
-#modelPick{display:block;width:100%;background:#122738;border:1px solid #346365;border-radius:8px;padding:12px;color:white;margin:5px 0;font-size:16px}
+#modelPick,#texPick{display:block;width:100%;background:#122738;border:1px solid #346365;border-radius:8px;padding:12px;color:white;margin:5px 0;font-size:16px}
 #modelView{display:block;width:100%;aspect-ratio:100/62;border-radius:8px;background:radial-gradient(ellipse at 55% 40%,#19354477,transparent 80%),linear-gradient(#21324060 1px,transparent 1px),linear-gradient(90deg,#21324060 1px,transparent 1px),#07121b;background-size:auto,32px 32px,32px 32px,auto;touch-action:none;cursor:grab}
 #modelView:active{cursor:grabbing}#modelTools{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}#modelTools button{margin:0}#wire[aria-pressed=true]{background:#85f0d7;color:#10292e}#meshPath{font-size:11px;color:#92abba}#glb{width:100%}
 </style></head><body><main>
@@ -66,7 +66,7 @@ footer{font-size:13px;border-top:1px solid #ffffff1f;padding-top:19px;margin-top
 <div class="top"><small>EXPLORADOR LOCAL</small><span class="tag" id="sceneTag">Mapa</span></div>
 <h2>Mapa e cenário</h2>
 <p id="scanMsg" role="status"></p>
-<div id="picture" hidden><canvas id="art"></canvas><p id="caption"></p><button class="plain" id="png">Salvar textura em PNG</button></div>
+<section id="texPanel" hidden><h3>Texturas do cenário</h3><label for="texPick">Selecione uma textura para visualizar ou salvar</label><select id="texPick"><option value="">Escolha uma imagem</option></select><p id="texMsg" role="status" class="note" style="overflow-wrap:anywhere"></p></section><div id="picture" hidden><canvas id="art"></canvas><p id="caption"></p><button class="plain" id="png">Salvar textura em PNG</button></div>
 <button id="mapSave" disabled>Salvar Mapa-Unity.json</button>
 <p class="note">Inclui caminhos, tipos de objeto, amostras de posições locais e até 12 bytes iniciais de formatos desconhecidos. As imagens e os vídeos ficam no aparelho.</p>
 <button id="docSave" class="plain" hidden>Salvar relatório para leitura (.md)</button>
@@ -444,7 +444,7 @@ function texData(r,nodes,info,images){
    let file=nodes.find(x=>x.path.split('/').pop()===ref);
    check(file&&ref,'Arquivo de textura externo ausente');data=fit(file.data,start,size)
   }
-  if(images.length<12)images.push({w,h,fmt,data,t})
+  if(images.length<32)images.push({w,h,fmt,data,t})
  }catch(e){t.aviso='Dados de imagem indisponíveis • '+e.message}
 }
 
@@ -1011,7 +1011,7 @@ function drawSectors(cells){
 
 let localFiles=[],diagnostic=null,mediaURL=null,artName='textura';
 function clearLocal(){
- reset3d();
+ reset3d();texturesFound=[];get('texPanel').hidden=true;set('texMsg','');get('texPick').replaceChildren(new Option('Escolha uma imagem',''));
  let video=get('player');video.onerror=null;video.pause();video.removeAttribute('src');video.load();video.hidden=true;
  if(mediaURL)URL.revokeObjectURL(mediaURL);
  mediaURL=null;localFiles=[];diagnostic=null;
@@ -1066,15 +1066,49 @@ function showImage(images,info){
    canvas.getContext('2d').putImageData(new ImageData(rgba,img.w,img.h),0,0);
    artName=safeName(img.t.nome||info.caminho);
    set('caption',artName+' · '+img.w+' × '+img.h+' · '+img.t.formato+' · Textura extraída do pacote. A posição dos objetos 3D precisa de verificação própria.');
-   get('picture').hidden=false;info.imagemExibida=true;return
+   get('picture').hidden=false;info.imagemExibida=true;img.t.aberta=true;return
   }catch(e){img.t.aviso=clean(e.message)}
  }
 }
+const moreScene=/\/(?:sceneobject|bakerylightmaps|world|battle\/(?:shared|universal))\/|\/battle\/battle$/i;
+let texturesFound=[];
+function collectTextures(source,info){
+ if(!info.texturas?.length)return;
+ for(const [ordinal,t] of info.texturas.entries()){
+  if(texturesFound.length>=1800)break;
+  const index=texturesFound.length;
+  texturesFound.push({source,ordinal,t,info});
+  const o=append(get('texPick'),'option',(t.nome||safeName(info.caminho))+' · '+t.largura+' × '+t.altura+' · '+t.formato);
+  o.value=index;if(t.aberta)o.selected=true
+ }
+}
+async function pickTexture(){
+ if(busy)return;
+ if(!get('texPick').value){get('picture').hidden=true;set('texMsg','');return}
+ const item=texturesFound[Number(get('texPick').value)];
+ if(!item)return;
+ const {source,ordinal,t,info}=item;
+ setBusy(true);get('picture').hidden=true;set('texMsg','Conferindo a textura…');
+ try{
+  const blob=await unpack(source.blob,source.entry,32*MiB),result={caminho:info.caminho},images=[];
+  inspectAsset(await bytes(blob),result,{remaining:32*MiB},images);
+  const entry=result.texturas?.[ordinal];
+  check(entry&&entry.nome===t.nome,'Referência de textura indisponível');
+  const requested=images.find(x=>x.t===entry);
+  check(requested,entry.aviso||'Imagem externa ou em formato sem prévia');
+  showImage([requested],info);
+  check(!get('picture').hidden,entry.aviso||'Não foi possível ler os pixels');
+  t.aberta=true;delete t.aviso;set('texMsg',info.caminho)
+ }catch(err){set('texMsg',clean(err.message));t.aviso=clean(err.message)}
+ finally{setBusy(false)}
+}
+get('texPick').onchange=pickTexture;
+
 function priority(s){
  if(imagePattern.test(s))return 0;
  if(/\.wld$|\/level\d+$|\/(?:[^/]*battleconfigasset|xml)$/i.test(s))return 1;
  if(tilePattern.test(s))return 2;
- if(scenePattern.test(s))return 3;
+ if(scenePattern.test(s)||moreScene.test(s))return 3;
  return 4
 }
 async function analyzeMap(){
@@ -1085,7 +1119,7 @@ async function analyzeMap(){
  get('movies').hidden=movies.length===0;
  for(const m of movies.slice(0,8)){let row=append(get('clips'),'div','');fileButtons(row,m)}
  const all=localFiles.filter(f=>priority(f.entry.path)<4).sort((a,b)=>priority(a.entry.path)-priority(b.entry.path));
- const chosen=all.slice(0,550),found={},types={},details=[],budget={remaining:320*MiB};
+ const chosen=all.slice(0,720),found={},types={},details=[],budget={remaining:320*MiB};
  let remaining=160*MiB,examined=0,files3d=0,failed=0;
  const tick=()=>progress('Examinando cenário · '+details.length+' de '+chosen.length,96+3*details.length/Math.max(1,chosen.length));
  for(const f of chosen){
@@ -1097,12 +1131,13 @@ async function analyzeMap(){
    const b=await unpack(f.blob,entry,32*MiB);info.crc32='conferido';examined++;
    let images=imagePattern.test(s)&&get('picture').hidden?[]:null;
    budget.source=f;inspectAsset(await bytes(b),info,budget,images);
-   if(images?.length)showImage(images,info);
+   if(images?.length)showImage(images,info);collectTextures(f,info);
    if(info.serializados?.some(x=>x.classes.Mesh||x.classes.TerrainData))files3d++;
    for(const obj of info.serializados||[])for(const [k,v] of Object.entries(obj.classes))types[k]=(types[k]||0)+v
   }catch(e){info.erro=clean(e.message);failed++}
   const kind=info.formato||'Sem leitura';found[kind]=(found[kind]||0)+1
  }
+ get('texPanel').hidden=!texturesFound.length;
  if(models3d.length){progress('Validando superfícies 3D…',99);await initialModel()}
  if(models3d.length)drawSectors(cells);
  const over=all.length-chosen.length;
@@ -1242,7 +1277,7 @@ function display(){
  set('warnings',report.avisos.join('\n'));get('warnings').hidden=!report.avisos.length;
  get('result').hidden=false
 }
-function setBusy(v){busy=v;get('modelPick').disabled=v;get('file').disabled=v;get('download').disabled=v;get('pick').classList.toggle('busy',v)}
+function setBusy(v){busy=v;get('modelPick').disabled=v;get('texPick').disabled=v;get('file').disabled=v;get('download').disabled=v;get('pick').classList.toggle('busy',v)}
 async function inspect(file){
  if(!file||busy)return;
  clearLocal();source=file;report=null;parts=[];setBusy(true);get('result').hidden=true;
